@@ -1,19 +1,18 @@
-import { useState } from 'react'
+import { ThemeProvider } from '@/features/theme'
+import { AppShell } from '@/layouts/app-shell/AppShell'
+import { HomePage } from '@/pages/HomePage'
 
+/**
+ * Root component: wires app-wide providers around the layout and the page.
+ * When routing arrives, the router will choose the page here.
+ */
 function App() {
-  const [members, setMembers] = useState(0)
-
   return (
-    <main>
-      <h1>Emerald Gym</h1>
-      <p>Membership Management System</p>
-
-      <h2>Total Members: {members}</h2>
-
-      <button onClick={() => setMembers(members + 1)}>
-        Add Member
-      </button>
-    </main>
+    <ThemeProvider>
+      <AppShell title="Dashboard" activeNavId="dashboard">
+        <HomePage />
+      </AppShell>
+    </ThemeProvider>
   )
 }
 

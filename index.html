@@ -3,8 +3,34 @@
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>emerald-gym</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <!-- __BRAND_*__ placeholders are filled from src/config/brand.ts by vite.config.ts -->
+    <meta name="description" content="__BRAND_DESCRIPTION__" />
+    <meta name="theme-color" content="__BRAND_THEME_COLOR_LIGHT__" />
+    <title>__BRAND_NAME__</title>
+    <!--
+      Applies the saved theme before the first paint, so dark-mode users never
+      see a white flash. It mirrors resolveTheme() in src/features/theme.
+    -->
+    <script>
+      ;(function () {
+        var preference = 'system'
+        try {
+          preference = localStorage.getItem('__THEME_STORAGE_KEY__') || 'system'
+        } catch (error) {
+          // Storage can be blocked (private mode, strict settings). Fall back to system.
+        }
+        var isDark =
+          preference === 'dark' ||
+          (preference !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches)
+        if (isDark) {
+          document.documentElement.classList.add('dark')
+          document
+            .querySelector('meta[name="theme-color"]')
+            .setAttribute('content', '__BRAND_THEME_COLOR_DARK__')
+        }
+      })()
+    </script>
   </head>
   <body>
     <div id="root"></div>

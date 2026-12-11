@@ -50,7 +50,7 @@ function brandHtml(): Plugin {
 
 /**
  * Production builds only:
- * 1. Refuse to build a broken or unsafe deployment: on Cloudflare Pages (CF_PAGES=1) the data
+ * 1. Refuse to build a broken or unsafe deployment: on Cloudflare (Pages or Workers Builds) the data
  *    source must be set explicitly, and a Supabase build needs a valid URL and a publishable
  *    (never secret) key. A missing variable would otherwise ship the demo, or a blank app.
  * 2. Write dist/_headers (Cloudflare Pages format) with security headers. The CSP allows the
@@ -65,8 +65,9 @@ function productionGuards(env: Record<string, string>): Plugin {
     apply: 'build',
     configResolved(config) {
       outDir = config.build.outDir
-      if (process.env.CF_PAGES && source !== 'supabase' && source !== 'demo') {
-        throw new Error('Set VITE_DATA_SOURCE to "supabase" (or "demo" for a public demo) in the Cloudflare Pages environment variables.')
+      // CF_PAGES: Cloudflare Pages builds. WORKERS_CI: Cloudflare Workers Builds.
+      if ((process.env.CF_PAGES || process.env.WORKERS_CI) && source !== 'supabase' && source !== 'demo') {
+        throw new Error('Set VITE_DATA_SOURCE to "supabase" (or "demo" for a public demo) in the Cloudflare build variables.')
       }
       if (source === 'supabase') {
         const supabase = readSupabaseConfig(env)

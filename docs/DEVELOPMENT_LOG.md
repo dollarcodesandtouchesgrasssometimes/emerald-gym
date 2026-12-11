@@ -4,6 +4,472 @@ Technical decisions and changes, newest first. Each entry says what changed and 
 
 ---
 
+## 2026-12-11 — Day 2 final: fitness gaps, tests, audit, backend blueprint
+
+**What changed**
+
+- **Exercise library.**
+  - "Arms" is split into **biceps** and **triceps**.
+  - A **mobility** group is added with 4 mobility exercises (38 exercises in total).
+  - Each exercise has a category (strength / cardio / mobility), derived from its main muscle in `domain/workouts.ts`, with a filter.
+- **Food database.**
+  - A `category` field is added (grains, pulses, dairy, protein-rich and so on) with a filter in the food picker.
+  - Six more foods are added (soya chunks, brown bread, cornflakes, walnuts, raw paneer, black coffee), for 60 in total.
+- **Workout templates.** Beginner strength and General fitness are added. The programs tab says they are demonstrations, not personalised advice.
+- **Meal planner.**
+  - "Fill week from a template" now offers every illustrative gym template, with the trainer's plan marked and preselected.
+  - Vegan and eggetarian templates are added.
+  - Template portions were corrected so their totals match the stated calories (within about 2–6%).
+- **Body progress.**
+  - A shoulders measurement is added.
+  - Entries can be edited (replace semantics, refusing a date that clashes with another entry).
+  - The chart has a date range (30 days, 3 months, 6 months, all).
+  - A **Last 4 weeks** overview (`getFitnessOverview`) shows workouts, active weeks, training time, volume, gym visits, food-logging days and records. It shows counts only and draws no health conclusions.
+- **Active workout.**
+  - A workout clock with **pause/resume** (`pausedMs` and `pausedAt` on the session). Paused time is left out of the duration.
+  - Notes are saved on blur.
+  - The **rest timer** state now lives in a module store, so it keeps running across workout screens. Its bar also shows on the Workouts hub, and the phone vibrates when the rest ends where supported.
+- **Member home.** Quick actions (Log food, Workout, Meal plan, Progress), each hidden when its feature flag is off.
+- **Demo persistence.**
+  - The key is versioned to `demo-fitness:v2`. The old key is removed and non-object rows are ignored.
+  - Rows saved before a field existed are read as "no value".
+- **Automated tests.**
+  - **Vitest 5** added as a dev dependency, with `npm test`.
+  - 35 tests in 6 files cover the domain rules and the 10 cross-portal workflows through the real mock services.
+- **Responsive fixes.**
+  - The exercise list overflowed on phones.
+  - Every chart's hidden data table overflowed. Tables ignore `width: 1px`, so `sr-only` now sits on a wrapper.
+  - The owner opening-hours grid overflowed at tablet width.
+- **Docs.**
+  - New: `BACKEND_REQUIREMENTS.md`, `DAY_2_TEST_REPORT.md` and `DAY_2_PROGRESS.md`.
+  - Updated: README (tests, manual checklist), CLAUDE.md (`npm test`, the backend access-control rule) and the PRD (module scope, phase status).
+
+**Decision: Vitest (new dev dependency)**
+
+- **What.** Vitest is a test runner that reuses `vite.config.ts`, so the `@/` alias, TypeScript and `import.meta.env` work in tests without extra config.
+- **Why.** The brief asked for tests of calculations and business rules, and none existed.
+- **Alternatives.** Node's built-in runner cannot resolve the `@/` alias without a loader.
+- **Shipping.** Dev-only. Nothing is added to the shipped bundle.
+- **Where tests live.** Next to the code they test (`*.test.ts`). The workflow tests import services, never pages.
+
+**Decision: the rest timer moved from component state to a module store**
+
+- **Why.** Members leave the logger to check an exercise or the week view. A timer held in component state reset whenever they did.
+- **How.** It uses the existing `createStore` (no new pattern). It does not persist across a reload, since a rest is about a minute long.
+
+**Verification**
+
+- Lint: pass.
+- TypeScript: pass.
+- Tests: 35/35.
+- Production build: pass.
+- Browser sweep: 31 screens at 375 / 768 / 1024 / 1440 px, with no overflow, no error states and no console errors after the fixes. The hand-tested flows are listed in `DAY_2_TEST_REPORT.md`.
+
+---
+
+## 2026-12-11 — Day 5: member fitness suite (nutrition, planner, workouts, progress, assistant)
+
+**What changed**
+
+- **Nutrition tracker** (`/member/nutrition`). It is a daily diary with:
+  - a calories-left ring and protein, carbohydrate and fat bars;
+  - breakfast, lunch, snacks and dinner sections;
+  - date navigation (today and earlier only);
+  - a food picker drawer with search, Recent, All foods, Meals and My foods, a diet filter, and quantity as servings or grams with live macros;
+  - add, edit, duplicate and delete for entries;
+  - "copy yesterday's meal" and "save as meal";
+  - custom foods;
+  - a water card.
+  The 54 starter foods (Indian and international) are marked as illustrative everywhere.
+- **Calories & targets** (`/member/calories`). This screen has:
+  - a 7-day summary with averages, a chart and a table;
+  - target editing, which accepts 1,200 to 5,000 kcal and checks that macros fall within 15% of the calories;
+  - "use my trainer's targets";
+  - a BMR/TDEE estimate using Mifflin–St Jeor × activity factor. It suggests a gradual goal (−15% / 0 / +10%), never goes below 1,200 kcal (1,500 for male), and sets protein at 1.6 g/kg and fat at 27%.
+  It is labelled as an estimate, not medical advice. Members choose whether to apply it.
+- **Water** (`/member/water`). This screen has:
+  - quick-add buttons;
+  - custom amounts;
+  - a per-entry list with delete;
+  - a goal stepper (1–6 L);
+  - a glass-size setting;
+  - a 7-day chart.
+- **Meal planner** (`/member/meal-plan`). This screen has:
+  - a weekly planner with day totals against the target;
+  - plan or edit a meal from foods or saved meals;
+  - copy a meal or a whole day to other days, including next week;
+  - "fill empty slots from my trainer's plan";
+  - a dietary preference setting.
+  Planned meals stay separate from the diary. "I ate this" copies them into the log. Each planned item can be logged only once (`NutritionLogEntry.plannedItemId`), so logging twice never doubles calories.
+- **Workouts** (`/member/workouts`). The screen has four tabs: This week, Routines, History and Records.
+  - Routines can be created, edited, reordered, scheduled on weekdays, duplicated and deleted.
+  - Gym programs (Full body, Upper/Lower, Push/Pull/Legs, Conditioning) can be added as routines.
+  - Trainer-assigned routines are read-only apart from their schedule. Members can make an editable copy.
+- **Workout logger** (`/member/workouts/session/:id`). It works set by set:
+  - sets are prefilled from last time's weights;
+  - "last time" and best estimated 1RM are shown;
+  - sets and exercises can be added or removed;
+  - exercises can be reordered;
+  - a set is ticked as done, which starts the rest timer;
+  - finish and discard are available.
+  The rest timer has start, pause, resume, reset and ±15 s. It uses `performance.now()` so it stays accurate. Unticked sets are dropped when a workout is finished. New records are announced.
+- **Exercise library** (`/member/exercises`). It has:
+  - 34 exercises with search;
+  - muscle, equipment and difficulty filters;
+  - steps;
+  - the member's own records and a chart.
+  Icon placeholders stand in for media. No photos or videos are bundled.
+- **Body progress** (`/member/progress`). This screen has:
+  - weight and six measurements, with upsert by date;
+  - start, current and 30-day change for each;
+  - trend charts;
+  - weight, body-fat and waist goals with progress bars;
+  - kg/lb and cm/in units;
+  - entry history with delete;
+  - progress photos.
+- **Fitness assistant** (`/member/assistant`). It is a chat with suggested questions and conversation history (open and delete). Answers come from `services/assistant-demo.ts`, which **is not AI**: it picks predefined answers by keyword and fills a progress summary from the member's own logs. The page carries a "Demo answers, not AI" notice, and every reply carries a "Predefined demo answer" badge. `services/assistant-provider.ts` defines the `AssistantProvider` interface and the rules any future AI provider must follow; a real provider must run on a server and never put a key in the browser. `screenQuestion()` runs before any provider. It answers medical or extreme-diet questions with a referral instead of advice. The module stays optional through the `aiAssistant` flag.
+- **Home** now shows today's routine (or the next one, an active workout, or one done today), nutrition against targets, water with add and undo, a weight snapshot with goal, and an assistant link. Each card is hidden when its feature flag is off.
+- **Owner integration.**
+  - Workout templates assigned to a member show up as trainer routines.
+  - Nutrition templates provide targets ("use these targets") and planner meals.
+  - `NutritionTemplateMeal.items` (optional) holds the foods. The owner template card shows how many foods each meal has.
+- **Profile** has a "Reset my fitness data" action.
+
+**New and changed files**
+
+- Types: `types/fitness.ts`, which was rewritten as routines, sessions, foods, diary, planned meals, profile, measurements, photos and conversations. The old `WorkoutPlan` and `WorkoutLog` types are gone.
+- Mocks: `mocks/fitness.ts`, which now has 14 days of diary and water, sessions derived from attendance, and monthly measurements.
+- Pure rules:
+  - `domain/nutrition.ts` covers macros, diet compatibility and the energy estimate;
+  - `domain/workouts.ts` covers Epley 1RM (1–10 reps only), volume and personal records;
+  - `lib/units.ts` covers unit conversion and formatting.
+- Services:
+  - `services/nutrition.ts` was rewritten;
+  - `services/workouts.ts`, `services/body-progress.ts` and `services/assistant.ts` are new, along with the provider and demo files;
+  - `services/shared.ts` gains `requireMember`;
+  - `logWater` was removed from `member-portal.ts`. It recorded undo as negative entries; undo now deletes the last entry.
+- Features: `features/nutrition` (picker drawer, custom food dialog, macro summary), `features/workouts` (exercise picker and filters, thumbnails, rest timer), and `DateStepper` in `features/member-app`.
+- Pages: eight new member pages plus the routine editor and session pages, registered in `router.tsx`. Module descriptions in `config/modules.ts` are updated.
+
+**Decision: demo persistence for fictional fitness records** (an explicit exception to "no personal data in localStorage")
+
+- **Why.** Fitness logging is something members do every day. A demo that forgets each meal and set on reload cannot be evaluated.
+- **What is saved.** Only the fitness tables (`FITNESS_TABLES` in `services/mock-db.ts`), and only rows that belong to the fictional demo members in `DEMO_MEMBER_IDS` (`mocks/anchor.ts`).
+- **How.** The data is saved under `emerald-gym:demo-fitness:v2` with a 400 ms debounce.
+- **What is never saved.** Membership, payment and contact data. **Progress photos are never saved or sent anywhere.** They live in an in-memory table (`progressPhotos`), are downscaled in the browser with a canvas, and vanish on reload.
+- **Reset.** "Reset sample data" (owner settings) or "Reset my fitness data" (member profile) restores the seed.
+- **With Supabase,** this whole section is deleted.
+- **Bug found while testing.** The store was created before the persistence constants were defined, so saved data was silently ignored on reload. The store is now created after them, and a dev-only warning logs ignored saved data.
+
+**Verification**
+
+- `npm run lint`: exit 0, no findings.
+- `npx tsc -b`: exit 0.
+- `npm run build`: success.
+- Browser checks on a development build (demo personas), at phone 375 px, tablet 768 px and desktop, in dark and light:
+  - logging a planned dinner with "I ate this" (it then disappears from "Planned for today", and the planner shows it as Logged);
+  - adding a food by search and servings, then editing and deleting it;
+  - "fill week from trainer plan", which added 13 meals to empty slots only;
+  - starting a routine (prefilled from last time), editing a weight, ticking a set (rest timer started, pause held the time, record trophy shown) and finishing it (unticked sets dropped);
+  - logging a weight in lb (converted to kg) and adding a photo, then confirming it is not in localStorage;
+  - an assistant progress summary, and a medical question that got the referral;
+  - a reload that kept the fitness data;
+  - "Reset my fitness data";
+  - owner Fitness Plans still rendering.
+  There were no console errors.
+
+**Known limitations**
+
+- Food values are illustrative and not from a verified nutrition database. Brands and barcodes are not supported.
+- The energy calculator uses one equation. It ignores body composition, and its result is an estimate only.
+- The assistant has keyword-matched predefined answers only. The medical screen is a keyword filter, not a classifier.
+- There are no exercise images or videos, only icon placeholders.
+- Calories burned, step counts, reminders and the shopping list are not built.
+- Workouts can be logged only for "now" (there is no back-dating).
+- Photos are lost on reload by design.
+- Persistence is per browser and only for the four demo members. Other members' fitness changes reset on reload.
+- There are still no automated tests (Vitest is recommended next, starting with `domain/nutrition.ts` and `domain/workouts.ts`).
+
+---
+
+## 2026-12-10 — Day 4: member portal core (membership, payments, attendance)
+
+**What changed**
+
+- **Navigation.** Phones get five bottom tabs (Home, Nutrition, Workout, Progress, Profile)
+  and a header bell with the unread count. The old "More" drawer is gone: membership, card,
+  payments and attendance open from Home and Profile, and Profile lists every other feature.
+  Tablets and desktops keep the sidebar with a wider content area (`max-w-5xl`). Sub-pages
+  highlight their parent tab (Payments -> Profile).
+- **`services/member-portal.ts` (new).** Every function takes the member's id and only reads or
+  changes that member's records; another member's receipt or membership returns "not found".
+  This is an ownership check in the UI layer, not security: real protection comes with Supabase
+  Auth and row-level security.
+- **Screens** (`pages/member/`): Home (alerts, membership card, days-left ring, today's
+  workout, nutrition, water +/-, visits this week, announcements), Membership (current and next
+  term, plan picker with savings, cancel an unpaid renewal, history), Membership card (demo QR),
+  Payments (dues and history with statuses), Pay (UPI/bank transfer with reference and screenshot
+  preview, simulated card/wallet checkout, cash), Receipt (printable), Attendance (month calendar,
+  stats, history, simulated QR check-in), Notifications (inbox, mark read), Profile (personal
+  details, contact and goal form, appearance and unit preferences, gym support, opening hours).
+- **`features/member-app/`**: `MembershipCard`, `DemoQrCode`, `MemberAlerts`, `MemberPageHeader`,
+  `StatTile`, `NotificationBell`.
+- **Shared data.** Member actions use the same in-memory records as the owner portal: a member's
+  transfer appears in the owner's review queue (with the uploaded screenshot), approving it marks
+  the member's payment paid and creates the receipt, and a member's QR check-in shows in owner
+  attendance.
+- **Preferences** (`store/member-preferences.ts`): weight and length units and water glass size,
+  saved on the device. Display choices only, no personal data.
+- `ReceiptDocument` moved to `features/payments` so both portals print the same receipt.
+  `PaymentStatusBadge` accepts reworded labels (members see "Being verified", not "Needs review").
+- Theme tokens: `animate-rise` and `animate-pop` (used only with `motion-safe:`).
+
+**Simulations and limits (labelled in the UI)**
+
+- The membership-card QR is a decorative, non-scannable pattern: a real code must be signed and
+  short-lived, which needs a backend.
+- The gym payment QR is a placeholder; no payment code is generated.
+- Card and wallet checkout is a simulation with a chosen outcome; no card details are collected.
+- Uploaded screenshots stay in memory for the session only. A transfer is marked paid only after
+  the owner confirms the money arrived.
+- Notifications are in-app only; push and WhatsApp are not connected.
+- Nutrition, Workout and Progress tabs still show the module placeholder; they are the next phase.
+
+**Checks**
+
+- `npm run lint`, `npx tsc -b` and `npm run build`: all pass.
+- Browser tests on the production build at 375, 768 and 1280 px, light and dark: every member
+  route renders without horizontal overflow or console errors. Tested journeys: renew -> UPI
+  payment with reference and screenshot -> owner approves -> member sees Paid, receipt and
+  notification; simulated card payment declined then succeeded -> receipt; QR check-in -> owner
+  attendance; profile validation; glass-size preference; another member's receipt and membership
+  ids show "not found". Personas (Sneha expiring, Priya payment issues, Arjun renewal booked)
+  were tested on a development-mode build, since the demo switcher only exists in development.
+
+---
+
+## 2026-12-10 — Day 3: complete owner portal (mock services)
+
+### Summary
+
+Every owner module now works end to end on mock data: dashboard, members (with profiles,
+CSV import/export), membership plans, payments (manual, proof review, simulated gateway,
+receipts), attendance (desk and simulated QR check-in), analytics, expenses, trainers,
+fitness plan templates, announcements, automations and business settings. Related screens
+update each other through one shared in-memory database. No backend, no external services
+and no new dependencies.
+
+### Decisions
+
+**1. One in-memory mock database with change notifications** (`services/mock-db.ts`)
+- All services read and write one `MockDatabase`. `mutate()` changes it and bumps a
+  version number; `useAsync` subscribes to that version and refetches in the background.
+  Recording a payment therefore updates the dashboard, member profile, outstanding list
+  and analytics without page-specific wiring. Supabase will replace this file; the
+  service signatures stay.
+- The database is **not** saved to localStorage (CLAUDE.md: no personal data in browser
+  storage). Demo changes reset on reload, and the demo bar says so.
+- Services throw `ServiceError(message, fieldErrors)`; `hooks/useAction.ts` runs an
+  action, shows the success toast **only after the service confirms**, and returns field
+  errors for forms. This is the pattern for every button that changes data.
+
+**2. Business settings store** (`store/`, `config/business.ts`, `config/features.ts`)
+- `createStore` is a tiny `useSyncExternalStore` store. `store/settings.ts` keeps business
+  profile, opening hours, branding (logo preview, accent), regional format, payment
+  methods, check-in rules, notification channels and feature flags. Settings are business
+  configuration, not personal data, so they persist in localStorage (`<brand>:settings:v1`).
+- Formatting (`lib/format.ts`) and the clock read the live regional settings.
+- Feature flags filter navigation (`getModules(portal, flags)`) and every module route is
+  wrapped in `ModuleGate`, which shows a "turned off" page with a link to Settings.
+- Changing the currency resets demo data (amounts are relabelled, never converted) after
+  a confirmation that says so.
+
+**3. Payments: honest states**
+- Statuses: pending, under review, paid, rejected, failed. Only **paid** counts as revenue.
+- A screenshot is never proof. Approving a manual transfer requires ticking "I checked
+  my bank/UPI app and the money arrived" (`settlementVerified`); the service refuses
+  without it and blocks over-collection.
+- Gateway payments exist only as a labelled simulation dialog (success/failure outcomes).
+  Receipts are printable demo receipts; dark theme tokens apply on screen only, so prints
+  are always light.
+
+**4. Attendance QR is a simulation**
+- QR check-in validates a demo `EMERALD-DEMO:<code>` string. The screen states it is not a
+  secure production system (no signing, expiry or replay protection).
+
+**5. Messaging is simulated, and says so**
+- In-app delivery is "simulated"; WhatsApp and push are recorded as "not connected" and
+  nothing is sent. Channel badges, the automations notice and the delivery log show this.
+- Automations can be previewed ("who gets it today") and run on demand; there is no
+  scheduler.
+
+**6. Metrics come from the data**
+- Dashboard and analytics are calculated from payments, expenses, memberships and
+  attendance for the chosen range (with comparison to the previous period). Seed data was
+  rebalanced (163 members, realistic salaries and rent) so the sample gym is profitable
+  and the numbers make sense together. Attendance history starts 90 days back; the chart
+  says when records start.
+
+**7. UI kit additions** (`components/ui`)
+- Select, Textarea, Checkbox, Switch, FieldGroup, Tabs (ARIA), Pagination, ConfirmDialog,
+  Notice (including a "simulation" tone), toasts, DescriptionList; Dialog sizes, Drawer
+  widths, DataTable mobile cards and an `xl` column breakpoint. `lib/csv.ts` handles CSV
+  with a formula-injection guard; `lib/date-ranges.ts` holds report presets.
+- Shared feature components: member form drawer, CSV import, member checklist, record /
+  review payment, gateway simulation, assign membership, check-in, QR panel, channel
+  status badge, delivery log.
+
+### Verification
+
+- `npm run lint`: no findings. `npx tsc -b`: exit 0. `npm run build`: success.
+- Browser (production preview): 19 routes (all owner modules, a member profile, a receipt,
+  settings sections, member home) render with a heading, no console errors and no page-level
+  horizontal scrolling at 375, 800 and 1280 px. Dark theme on desktop, light on phone.
+- Flows checked: approve blocked until settlement is confirmed, then approval issues a
+  receipt and the dashboard revenue and alerts update; add member (validation, focus moves to
+  the first invalid field, success); desk check-in; QR simulation notice; publish an
+  announcement (WhatsApp logged as not sent); add expense updates totals; turning a module off
+  removes it from navigation and its URL shows the "turned off" page.
+- Fixes found while testing: absolutely positioned table cells widened the page (table
+  scroller is now `relative`); settings tabs and page-header actions could force sideways
+  scrolling on tablets; seed data was rebalanced so the sample gym is profitable.
+
+### Known limitations / technical debt
+
+- Still no authentication; `/owner` is open to anyone. Required before real data.
+- Data resets on reload by design. Logo preview is a data URL in settings (200 KB limit),
+  not real file storage.
+- The payment QR in Settings is a placeholder, not a scannable code.
+- WhatsApp, push, gateway payments, scheduled automations and QR verification all need
+  the backend phase.
+- Member portal modules other than home are still placeholders.
+- No automated tests yet; services and `domain/` are the first candidates.
+
+---
+
+## 2026-12-10 — Day 2: two portals, config, mock data and UI kit
+
+### Summary
+
+Routing with separate **owner** and **member** portals, centralized business config and
+feature flags, typed mock data behind a service layer, a reusable UI kit, a working owner
+dashboard and member home, and placeholder pages for the other 24 modules. Product
+requirements are in `docs/PRODUCT_REQUIREMENTS.md`.
+
+### New dependency
+
+- **react-router 8.5.4** — maps URLs to screens. Peer deps: React >= 19.2.7, Node >= 22.22.
+  Only runtime dependency added today.
+
+### Decisions
+
+**1. Data router with a module registry** (`src/router.tsx`, `src/config/modules.ts`)
+- `createBrowserRouter` + `RouterProvider`. Every module of both portals is one entry in
+  `config/modules.ts` (label, path, icon, group, description, planned features, optional
+  feature flag). Routes, sidebars, mobile navigation and placeholder pages are generated
+  from it, so adding or hiding a module is one edit.
+- Each portal's layout and home page are lazy-loaded (separate chunks), so owners do not
+  download member code and vice versa.
+
+**2. Two layouts, one design system**
+- *Owner* (`layouts/owner/`, evolved from the Day 1 app shell via `git mv`): desktop-first
+  sidebar grouped by Overview / Members / Finance / Team / Engagement / System; on phones a
+  menu button opens the same navigation in a left drawer.
+- *Member* (`layouts/member/`): mobile-first. Bottom tabs (Home, Workouts, Nutrition,
+  Progress, More) with a "More" bottom sheet; slim sidebar from 768px; content in a
+  centred reading column using Tailwind container queries (`@container`, `@xl:`) so cards
+  respond to the space they have, not the window.
+- Shared: `layouts/shared/ModuleNav.tsx` (grouped NavLinks), `SkipLink.tsx`.
+
+**3. Demo portal switcher — not authentication** (`features/demo-portal/`)
+- A yellow "Demo preview — not real sign-in" bar with Owner / Member links, rendered only
+  when `import.meta.env.DEV` is true; production builds strip it (verified).
+- `/` is a "Choose a portal" page in all builds while sign-in does not exist.
+- `useCurrentMemberId()` returns demo member `m01` today; it is the single place real
+  auth will plug in.
+
+**4. Business config and feature flags** (`config/business.ts`, `config/features.ts`)
+- Locale `en-IN`, currency `INR`, timezone `Asia/Kolkata`, week start, legal name, contact,
+  address, accepted payment methods. Feature flags hide optional modules from navigation
+  and routing.
+
+**5. Money and dates** (`lib/format.ts`, `lib/dates.ts`, `lib/clock.ts`)
+- Money is `{ amountMinor, currency }`: integer paise/cents avoid floating-point errors.
+  The minor-unit factor comes from `Intl` (100 for INR/USD, 1 for JPY, 1000 for KWD), so
+  any ISO 4217 currency works without per-currency code.
+- All display goes through `Intl.NumberFormat` / `Intl.DateTimeFormat` with the configured
+  locale, so `en-IN` shows ₹1,25,000 and `en-US` would show $125,000.
+- Calendar dates (`'2026-12-10'`) are formatted in UTC so they never shift by a day;
+  timestamps are formatted in the business timezone.
+- `lib/clock.ts` is the single source of "now". It is frozen at 10 Dec 2026, 6 pm IST,
+  so mock data always tells a consistent story.
+
+**6. Mock data behind a service layer** (`mocks/`, `services/`, `domain/`)
+- `types/gym.ts`, `types/fitness.ts`: typed model for members, plans, memberships,
+  payments, attendance, trainers, expenses, announcements, exercises, workout plans and
+  logs, foods, nutrition and water logs, targets and body measurements.
+- Consistency is built in: membership end dates come from plan duration; each membership
+  has exactly one payment for its price; attendance (seeded random, 42 days) only exists
+  while a membership is valid; workout logs come from the demo member's check-ins;
+  salary expenses equal trainer salaries. Verified in the browser: 0 broken references,
+  0 duplicate ids.
+- Screens only call async functions in `services/` (which add a short simulated delay
+  and return copies). Switching to Supabase means rewriting the service bodies only.
+- `domain/membership.ts` holds pure business rules (status, days remaining) that stay the
+  same with any data source.
+- `hooks/useAsync.ts` tracks loading / error / data and ignores stale responses.
+
+**7. Reusable UI kit without new dependencies** (`components/ui/`)
+- Button / ButtonLink, Input (label, hint, error wired with `aria-*`), Dialog and Drawer
+  on the native `<dialog>` element (focus trapping, Esc, inert background, focus return —
+  verified), Card, DataTable (typed columns, responsive column hiding), StatusBadge
+  (colour + text), StatCard, PageHeader (sets the tab title via React 19 `<title>`),
+  BarChart / LineChart / ProgressRing / ProgressBar (CSS/SVG with hidden data tables for
+  screen readers), EmptyState / LoadingState / Skeleton / ErrorState, AsyncView.
+- Why no chart library or shadcn/ui yet: today's charts are simple; Recharts (~100 KB)
+  and shadcn/Radix can be added behind the same props when a module needs them.
+- `/dev/components` is a development-only catalogue for testing every component.
+
+**8. Design tokens extended** (`styles/theme.css`)
+- Added `warning`, `danger`, `danger-foreground`, `info` and `chart-1..4`, light and dark.
+- Global `prefers-reduced-motion` rule disables transitions and animations.
+
+### Changed / removed Day 1 code
+
+- `layouts/app-shell/*` moved to `layouts/owner/*` (AppShell → OwnerLayout, Header →
+  OwnerHeader, Sidebar → OwnerSidebar) and `MobileNav` → `layouts/member/MemberTabBar`.
+- `config/navigation.ts` replaced by `config/modules.ts`; `NavItem` replaced by `AppModule`.
+- `pages/HomePage.tsx` (the temporary Day 1 status screen) removed; the owner dashboard and
+  member home replace it.
+- `BrandMark` takes a `subtitle` instead of `showTagline`.
+- Theme system unchanged.
+
+### Verification
+
+- `npm run lint`: exit 0, no findings. `npx tsc -b`: exit 0.
+- `npm run build`: success. Main JS 359.9 kB (113.9 kB gzip); portal chunks 2–18 kB.
+- Browser (dev and production preview): both portals, all navigation, 404 page, owner
+  drawer and member "More" sheet (open, Esc closes, focus returns), dialog focus,
+  light/dark persisted across portals, phone 375px / tablet 768px / desktop with no
+  horizontal scrolling, no console errors in a clean load, demo bar and `/dev/components`
+  absent from production.
+
+### Known limitations / technical debt
+
+- No real authentication or role protection: anyone can open `/owner`. Must be fixed
+  with Supabase Auth before real data.
+- Mock clock is frozen at 10 Dec 2026; set `USE_FIXED_CLOCK = false` with real data.
+- Mock timestamps carry the IST offset; the sample gym is in India.
+- The mock roster is a 12-member sample, so revenue is small relative to the sample
+  expenses. Expenses are not shown on the dashboard for that reason.
+- Route changes do not yet move focus or announce the new page to screen readers.
+- Charts are basic (no axes or tooltips beyond `title`).
+- No automated tests yet; `domain/` and `lib/` are ready for Vitest.
+- The main bundle includes all Lucide icons used by the module registry (~360 kB raw).
+- The Vite DevTools pill (dev only) overlaps the member tab bar's first item on phones.
+
+---
+
 ## 2026-12-10 — Day 1: development foundation
 
 ### Starting point

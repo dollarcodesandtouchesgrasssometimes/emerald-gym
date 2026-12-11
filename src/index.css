@@ -28,4 +28,24 @@
   :focus-visible {
     @apply outline-2 outline-offset-2 outline-ring;
   }
+
+  /* Native <dialog> backdrop, shared by Dialog and Drawer. */
+  dialog::backdrop {
+    background: oklch(0 0 0 / 0.5);
+  }
+
+  /*
+   * Respect the operating system's "reduce motion" setting: turn off transitions and
+   * animations everywhere. Components can still opt in with Tailwind's motion-safe: variant.
+   */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
 }

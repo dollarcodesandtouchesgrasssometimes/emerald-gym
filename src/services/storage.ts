@@ -23,3 +23,11 @@ export function writeStorage(key: string, value: string): void {
     // Ignore: the preference simply will not survive a reload.
   }
 }
+
+export function removeStorage(key: string): void {
+  try {
+    window.localStorage.removeItem(key)
+  } catch {
+    // Ignore.
+  }
+}

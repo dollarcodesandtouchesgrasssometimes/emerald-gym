@@ -1,17 +1,15 @@
+import { RouterProvider } from 'react-router'
 import { ThemeProvider } from '@/features/theme'
-import { AppShell } from '@/layouts/app-shell/AppShell'
-import { HomePage } from '@/pages/HomePage'
+import { router } from '@/router'
 
 /**
- * Root component: wires app-wide providers around the layout and the page.
- * When routing arrives, the router will choose the page here.
+ * Root component: app-wide providers around the router.
+ * The router (src/router.tsx) chooses the portal layout and page from the URL.
  */
 function App() {
   return (
     <ThemeProvider>
-      <AppShell title="Dashboard" activeNavId="dashboard">
-        <HomePage />
-      </AppShell>
+      <RouterProvider router={router} />
     </ThemeProvider>
   )
 }

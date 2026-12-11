@@ -5,7 +5,9 @@ Permanent instructions for anyone (human or AI) working on this codebase.
 ## What this is
 
 Emerald Gym is the first app of **Project Emerald Apps** by Emerald Media: reusable,
-modular, white-label business applications. Treat every piece of code as something a
+modular, white-label business applications. It has two portals in one app: **owner**
+(`/owner`, desktop-first SaaS) and **member** (`/member`, mobile-first fitness app).
+Product scope: `docs/PRODUCT_REQUIREMENTS.md`. Treat every piece of code as something a
 future client app will reuse. Prefer clear, maintainable code over clever code.
 
 The owner is learning application development. When making a significant technical
@@ -16,9 +18,10 @@ helps the reusable foundation.
 
 - React 19, TypeScript 7 (native compiler), Vite 8
 - Tailwind CSS v4 via `@tailwindcss/vite` (no `tailwind.config.js`; config lives in CSS)
+- React Router 8 (data router: `createBrowserRouter`, routes in `src/router.tsx`)
 - Lucide React for icons
-- oxlint for linting
-- Planned, not yet added: shadcn/ui (when a screen needs its components), routing,
+- oxlint for linting; Vitest (dev only) for unit and workflow tests
+- Planned, not yet added: shadcn/ui and a chart library (when a screen needs them),
   Supabase/PostgreSQL, Cloudflare Pages deployment, Capacitor mobile packaging
 
 ## Commands
@@ -27,26 +30,33 @@ helps the reusable foundation.
 npm install        # install dependencies
 npm run dev        # dev server at http://localhost:5173
 npm run lint       # oxlint
+npm test           # Vitest: domain rules + cross-portal service workflows
 npx tsc -b         # type check only
 npm run build      # type check + production build into dist/
 npm run preview    # serve the production build locally
 ```
 
-Before finishing any change, run `npm run lint` and `npm run build` and report the real
-results, including failures.
+Before finishing any change, run `npm run lint`, `npm test` and `npm run build` and report
+the real results, including failures. Tests sit next to the code (`*.test.ts`); add one when
+you change a business rule in `domain/` or a multi-step service.
 
 ## Folder structure (src/)
 
 | Folder        | Holds                                                                 |
 | ------------- | --------------------------------------------------------------------- |
-| `config/`     | Brand identity and app-wide config (navigation). Plain data only.     |
+| `config/`     | brand, business (locale/currency/timezone/payments), feature flags, module registry. |
 | `styles/`     | Design tokens (`theme.css`).                                          |
-| `components/` | Reusable, feature-agnostic UI pieces (no business logic).            |
+| `components/` | Reusable, feature-agnostic UI. The UI kit is `components/ui` (import from its index). |
 | `features/`   | Self-contained feature modules. Each exposes a public `index.ts`.     |
-| `layouts/`    | Page frames such as the app shell (header, sidebar, mobile nav).      |
-| `pages/`      | Screens. A page composes layouts, components and features.            |
-| `services/`   | Code that talks to the outside world (storage now, Supabase later).   |
-| `types/`      | Types shared by several folders. Feature-only types stay in the feature. |
+| `layouts/`    | Portal frames: `owner/`, `member/`, `shared/`, plus `RootLayout`.     |
+| `pages/`      | Screens, grouped by portal. A page composes layouts, components and features. |
+| `services/`   | The only data access layer (mock data now, Supabase later). Async functions. |
+| `mocks/`      | Typed sample data. Imported **only** by `services/`.                  |
+| `domain/`     | Pure business rules (no React, no data access), e.g. membership status. |
+| `hooks/`      | Shared React hooks (`useAsync`, `useAction`).                          |
+| `store/`      | Small client stores (`createStore`); `settings.ts` holds business settings and feature flags. |
+| `lib/`        | Framework-free helpers: formatting, dates, clock, `cn`.               |
+| `types/`      | Domain and shared types. Feature-only types stay in the feature.      |
 
 Do not create empty folders or placeholder files "for later". Add a folder when the first
 real file needs it.
@@ -71,11 +81,43 @@ real file needs it.
   browser). Use `.env.local` (git-ignored) for local config. Never store tokens or
   personal data in localStorage. Avoid `dangerouslySetInnerHTML`.
 - Add a dependency only when it is genuinely needed, and say why in the development log.
+- **Modules come from the registry.** Add or rename a module in `config/modules.ts`;
+  routes and navigation follow. Optional modules need a flag in `config/features.ts`.
+- **Data goes through services.** Pages and components never import `mocks/`. Load data
+  with `useAsync(() => service(...))` and render it with `<AsyncView>` so loading, error
+  and empty states are always handled.
+- **Changes go through `useAction`.** Services throw `ServiceError` with field errors; the
+  success toast appears only after the service confirms. Every change calls `mutate()` in
+  `services/mock-db.ts` so screens using `useAsync` refresh. The mock database is kept in
+  memory only (no personal data in localStorage). One documented exception: fitness tables
+  for the fictional demo members (`DEMO_MEMBER_IDS`) are saved under `<brand>:demo-fitness:v2`
+  so daily logging survives a reload. Progress photos are never saved or sent anywhere.
+- **Simulations are labelled.** Gateway payments, QR check-in, WhatsApp/push delivery and
+  automations are simulated; the UI must say so and never claim something was sent or settled.
+  Approving a manual payment requires the owner to confirm the money actually arrived.
+- **Money** is `Money { amountMinor, currency }` (integer minor units). Never use floats
+  for money and never hardcode a currency symbol or currency icon; format with
+  `formatMoney`. Numbers and dates go through `lib/format.ts`.
+- **Dates:** calendar dates are `IsoDate` strings ('YYYY-MM-DD') handled with `lib/dates.ts`;
+  timestamps are `IsoDateTime`. Get "today"/"now" from `lib/clock.ts`, never `new Date()`
+  in screens.
+- Use the UI kit (`@/components/ui`) before writing new primitives; dialogs and drawers
+  use the native `<dialog>` via `Dialog`/`Drawer`.
+- Status must never rely on colour alone: use `StatusBadge` (colour + text).
+- Respect reduced motion: animate only with `motion-safe:` or plain transitions (the
+  global rule in `index.css` disables them when requested).
+- Owner screens are desktop-first; member screens are mobile-first. Test both portals.
+- Real access control must be enforced by the backend (row-level security, server
+  functions). Frontend routing, feature flags and member-scoped services are not security.
+  The Day 3 plan is in `docs/BACKEND_REQUIREMENTS.md`.
+- The demo portal switcher (`features/demo-portal`) is **not authentication** and only
+  renders in development. Member screens get the member id from `useCurrentMemberId()`.
 
 ## Scope boundaries (until the owner says otherwise)
 
-Not yet: authentication, real databases, payments, attendance, membership management,
-PWA service workers, external backend integrations, deployment.
+Not yet: Supabase, real authentication, real payment processing, AI API calls, WhatsApp
+or push delivery, production QR verification, PWA service workers, deployment.
+Complete feature interfaces are built module by module in later phases.
 
 ## Process
 

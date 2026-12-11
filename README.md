@@ -1,135 +1,161 @@
 # Emerald Gym
 
-A gym membership management application, and the first app of **Project Emerald Apps**
-by Emerald Media: a family of reusable, white-label business applications.
+A premium, white-label gym management and personal fitness application, and the first
+app of **Project Emerald Apps** by Emerald Media. One app, two portals:
 
-> Status: **foundation only.** The app shell, theme system and brand config are in
-> place. Members, attendance, payments and sign-in are not built yet.
+- **Owner portal** (`/owner`) — members, plans, payments, attendance, finance, staff.
+- **Member portal** (`/member`) — membership, workouts, nutrition and progress.
+
+> Status: **Phase 2 foundation.** Routing, both portals, configuration, mock data, the UI
+> kit, an owner dashboard and a member home are in place. Other modules show placeholder
+> pages. There is no real sign-in, database or payment processing yet.
+> See [docs/PRODUCT_REQUIREMENTS.md](docs/PRODUCT_REQUIREMENTS.md).
 
 ## Tech stack
 
-| Tool                                   | What it does                                                  |
-| -------------------------------------- | ------------------------------------------------------------- |
-| [React 19](https://react.dev)          | Builds the user interface out of components.                  |
-| [TypeScript 7](https://www.typescriptlang.org) | Adds types to JavaScript so mistakes are caught before the app runs. |
-| [Vite 8](https://vite.dev)             | Dev server with instant reload, and the production bundler.   |
-| [Tailwind CSS v4](https://tailwindcss.com) | Styling with utility classes such as `flex`, `p-4`, `bg-primary`. |
-| [Lucide React](https://lucide.dev)     | Icon set used across the app.                                 |
-| [oxlint](https://oxc.rs)               | Fast linter that flags bugs and bad patterns.                 |
+| Tool                    | What it does                                                    |
+| ----------------------- | --------------------------------------------------------------- |
+| React 19                | Builds the interface from components.                           |
+| TypeScript 7            | Adds types so mistakes are caught before the app runs.          |
+| Vite 8                  | Dev server with instant reload, and the production bundler.     |
+| React Router 8          | Maps URLs (`/owner/members`) to screens.                        |
+| Tailwind CSS v4         | Styling with utility classes such as `flex`, `p-4`, `bg-primary`. |
+| Lucide React            | Icon set.                                                       |
+| oxlint                  | Fast linter.                                                    |
+| Vitest (dev only)       | Unit and workflow tests for business rules (`npm test`).        |
 
 ## Getting started
 
-You need [Node.js](https://nodejs.org) (this project was set up with Node 26 and npm 11).
+Requires Node.js 22.22 or newer (developed on Node 26, npm 11).
 
 ```bash
-npm install      # install dependencies (first time, or after package.json changes)
+npm install      # install dependencies
 npm run dev      # start the dev server, then open http://localhost:5173
 ```
 
-Other scripts:
-
 ```bash
-npm run lint     # check code with oxlint
+npm run lint     # lint with oxlint
+npm test         # unit + cross-portal workflow tests (Vitest)
 npx tsc -b       # type check only
-npm run build    # type check, then build the production site into dist/
-npm run preview  # serve the dist/ build locally to check it
+npm run build    # type check + production build into dist/
+npm run preview  # serve dist/ locally
 ```
+
+## Using the app
+
+| URL                     | What you see                                              |
+| ----------------------- | --------------------------------------------------------- |
+| `/`                     | Choose a portal (temporary, until sign-in exists)         |
+| `/owner`                | Owner dashboard                                           |
+| `/owner/<module>`       | Owner modules, e.g. `/owner/members`, `/owner/payments`   |
+| `/member`               | Member home for the demo member, Ananya Iyer              |
+| `/member/<module>`      | Member modules, e.g. `/member/workouts`, `/member/nutrition` |
+| `/dev/components`       | UI component catalogue (development only)                 |
+
+In development, a yellow **"Demo preview — not real sign-in"** bar at the top switches
+between portals. It is not authentication and does not exist in production builds.
 
 ## How the app starts
 
-1. The browser loads `index.html`. A tiny inline script reads the saved theme from
-   localStorage and adds the `dark` class to `<html>` straight away, so there is no
-   white flash for dark-mode users.
-2. `index.html` loads `src/main.tsx`, which imports the global CSS (Tailwind plus the
-   design tokens) and renders `<App />` into `<div id="root">`.
-3. `src/App.tsx` wraps everything in `<ThemeProvider>`, then renders the `<AppShell>`
-   layout with the `<HomePage>` inside it.
+1. `index.html` runs a tiny script that applies the saved theme before first paint.
+2. `src/main.tsx` loads the global CSS and renders `<App />`.
+3. `src/App.tsx` wraps the app in `<ThemeProvider>` and `<RouterProvider>`.
+4. `src/router.tsx` picks the portal layout (lazy-loaded) and the page from the URL.
+   Routes for every module are generated from `src/config/modules.ts`.
+5. Pages load data through `src/services/`, which today read mock data.
 
 ## Project structure
 
 ```
-emerald-gym/
-├─ index.html              HTML entry; __BRAND_*__ placeholders are filled from brand.ts
-├─ vite.config.ts          Vite plugins (React, Tailwind, brand HTML) and the @/ alias
-├─ CLAUDE.md               Permanent project rules for developers and Claude
-├─ docs/
-│  └─ DEVELOPMENT_LOG.md   Record of technical decisions and changes
-├─ public/                 Files served as-is (favicon)
-└─ src/
-   ├─ main.tsx             Starts React
-   ├─ App.tsx              Root component: providers + layout + page
-   ├─ index.css            Loads Tailwind and the design tokens
-   ├─ config/
-   │  ├─ brand.ts          App name, tagline, publisher, theme storage key
-   │  └─ navigation.ts     Sidebar / tab bar items
-   ├─ styles/
-   │  └─ theme.css         Design tokens: colours (light + dark), radius, font
-   ├─ components/
-   │  └─ BrandMark.tsx     Logo + app name, reused in header and sidebar
-   ├─ features/
-   │  └─ theme/            Light / dark / system theme feature
-   │     ├─ index.ts       Public API: import from '@/features/theme'
-   │     ├─ theme.ts       Pure helpers: read/save preference, resolve, apply
-   │     ├─ theme-context.ts
-   │     ├─ ThemeProvider.tsx
-   │     ├─ useTheme.ts
-   │     └─ ThemeToggle.tsx
-   ├─ layouts/
-   │  └─ app-shell/        AppShell, Header, Sidebar, MobileNav
-   ├─ pages/
-   │  └─ HomePage.tsx      Temporary status screen
-   ├─ services/
-   │  └─ storage.ts        Safe localStorage helpers
-   └─ types/
-      └─ navigation.ts     NavItem type
+src/
+├─ main.tsx, App.tsx, router.tsx   Startup, providers, routes
+├─ index.css                       Tailwind, tokens, base styles, reduced motion
+├─ config/
+│  ├─ brand.ts                     App name, tagline, publisher, storage keys
+│  ├─ business.ts                  Locale, currency, timezone, payment methods, contact
+│  ├─ features.ts                  Feature flags for optional modules
+│  └─ modules.ts                   Module registry: drives routes + navigation
+├─ styles/theme.css                Design tokens (light + dark)
+├─ components/
+│  ├─ BrandMark.tsx
+│  └─ ui/                          Reusable UI kit (buttons, inputs, dialog, drawer,
+│                                  cards, table, badges, charts, states...)
+├─ features/                       Self-contained feature modules
+│  ├─ theme/                       Light / dark / system theme
+│  ├─ demo-portal/                 Demo-only portal switcher + current member id
+│  └─ memberships/                 Membership & payment status badges
+├─ layouts/
+│  ├─ RootLayout.tsx               Demo bar + scroll restoration
+│  ├─ owner/                       Owner sidebar, header, drawer navigation
+│  ├─ member/                      Member sidebar, bottom tabs, "More" sheet
+│  └─ shared/                      Module navigation, skip link
+├─ pages/
+│  ├─ owner/OwnerDashboardPage.tsx
+│  ├─ member/MemberHomePage.tsx
+│  ├─ dev/ComponentsPage.tsx       Development-only catalogue
+│  └─ ModulePlaceholderPage, PortalSelectPage, NotFoundPage, RouteErrorPage
+├─ services/                       Data access (mock today, Supabase later)
+├─ mocks/                          Typed sample data (only services import it)
+├─ domain/                         Pure business rules (membership status...)
+├─ hooks/useAsync.ts               Loading / error / data for async calls
+├─ lib/                            format (money, dates), dates, clock, cn
+└─ types/                          common, gym, fitness, navigation
 ```
 
-**Why it is split this way:** each folder has one job. `components/` are reusable building
-blocks with no business logic. `features/` are self-contained modules (theme today;
-members, attendance and payments later) that can be switched on or off per client.
-`layouts/` frame pages, `pages/` compose everything into screens, and `services/` is the
-only place that talks to the outside world.
+**The data flow:** `pages` → `services` → `mocks` (later Supabase). Pages never import mock
+data, so replacing the data source does not touch any screen.
 
-## Branding and white-labelling
+## Configuration and white-labelling
 
-To rebrand the app for another client:
+| To change                          | Edit                                   |
+| ---------------------------------- | -------------------------------------- |
+| App name, tagline, publisher       | `src/config/brand.ts`                  |
+| Colours, radius, font              | `src/styles/theme.css`                 |
+| Currency, locale, timezone         | `src/config/business.ts`               |
+| Accepted payment methods           | `src/config/business.ts`               |
+| Which optional modules exist       | `src/config/features.ts`               |
+| Module names, icons, order, groups | `src/config/modules.ts`                |
+| Favicon                            | `public/favicon.svg`                   |
 
-1. Edit `src/config/brand.ts`: name, short name, tagline, description, publisher,
-   `themeColor`. The `id` namespaces the localStorage key.
-2. Edit the colour values in `src/styles/theme.css` (`:root` for light, `.dark` for dark).
-3. Replace `public/favicon.svg`.
-
-Components use semantic Tailwind classes (`bg-primary`, `text-muted-foreground`), so they
-pick up the new brand automatically.
+Example: for a US client set `locale: 'en-US'`, `currency: 'USD'`,
+`timeZone: 'America/New_York'`. Money is stored in minor units (cents, paise) and
+formatted with `Intl`, so any ISO 4217 currency works.
 
 ## Theme system
 
-- The user picks **Light**, **Dark** or **System** with the toggle in the header.
-- The choice is saved in localStorage under `emerald-gym:theme`.
-- **System** follows the operating system and updates live when the OS setting changes.
-- Dark mode works by adding the `dark` class to `<html>`, which swaps every colour token
-  defined in `theme.css`. Tailwind's `dark:` variant is wired to the same class.
-- Read or change the theme in any component with `useTheme()` from `@/features/theme`.
-
-## Responsive layout
-
-| Screen width        | Layout                                               |
-| ------------------- | ---------------------------------------------------- |
-| Phone (< 768px)     | Header with brand on top, tab bar fixed at the bottom |
-| Tablet (768–1023px) | Sidebar on the left, header with page title          |
-| Desktop (>= 1024px) | Same as tablet, with wider content padding           |
+Light, Dark or System, chosen in the header and saved in localStorage
+(`emerald-gym:theme`). The `dark` class on `<html>` swaps every token in `theme.css`.
+Use `useTheme()` from `@/features/theme` to read or change it.
 
 ## Manual testing checklist
 
-1. `npm run dev` and open http://localhost:5173.
-2. Click Light, Dark and System in the header. Colours change immediately.
-3. Pick Dark and reload. The page loads dark with no white flash.
-4. Pick System, then change your OS dark-mode setting. The app follows without a reload.
-5. Narrow the window below 768px. The sidebar hides and the bottom tab bar appears.
-   The "Layout" card on the home screen says Phone, Tablet or Desktop.
-6. Press Tab to move through the controls. Each one shows a focus ring.
+1. `npm run dev`, open http://localhost:5173 and pick **Gym owner**.
+2. Dashboard shows 10 active members, 3 check-ins today, ₹6,500 revenue this month,
+   1 pending payment, a 6-month revenue chart, renewals due and recent payments.
+3. Click every sidebar item: each opens its page with the item highlighted.
+4. Use **View as → Member** in the yellow bar. Member home shows Ananya's Quarterly plan
+   (82 days left), calories, water, next workout, this week's visits and weight trend.
+5. Switch Light / Dark / System in either portal, then switch portal: the choice persists.
+6. Narrow the window below 768px:
+   - owner: menu button opens the navigation drawer; choosing an item closes it;
+   - member: bottom tabs appear; **More** opens a sheet with every feature.
+7. Keyboard: Tab to "Skip to content"; open a drawer or dialog, press Esc, focus returns.
+8. Open `/dev/components` to try every UI component and state.
+9. Visit `/owner/nope`: the "Page not found" screen appears.
+10. Fitness suite (member, any demo member):
+    - **Nutrition**: search a food, add 1.5 servings, edit, duplicate and delete it; log water and undo.
+    - **Meal planner**: "Fill week from a template", then "I ate this" twice on a planned meal; calories count once.
+    - **Workouts**: start a routine, tick a set (rest timer starts), go back to Workouts (timer keeps counting),
+      pause/resume the workout clock, add notes, finish.
+    - **Body progress**: log a weight in lb, edit an entry, change the chart range, add a photo (memory only).
+    - **Assistant**: ask a suggested question; answers are labelled as predefined demo answers.
+11. Payments across portals: owner **Payments → Review**, tick "I verified…", approve; switch the
+    demo bar to that member and see it as Paid.
+
+See `docs/DAY_2_TEST_REPORT.md` for what has been tested and `docs/BACKEND_REQUIREMENTS.md`
+for the Supabase plan.
 
 ## Deployment
 
-Not set up yet. Cloudflare Pages is planned; `npm run build` already produces the static
-`dist/` folder it will serve.
+Not set up yet (Cloudflare Pages planned). `npm run build` produces static files in
+`dist/`. Cloudflare Pages serves single-page apps correctly when no `404.html` exists.

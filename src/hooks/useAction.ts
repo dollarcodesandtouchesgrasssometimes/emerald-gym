@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react'
 import { toast } from '@/components/ui'
+import { usesSupabase } from '@/config/data-source'
 import { errorMessage, ServiceError } from '@/services/mock-latency'
 
 export type ActionResult<T> = { ok: true; value: T } | { ok: false }
@@ -32,6 +33,11 @@ export function useAction<Args extends unknown[], Result>(
 
   const run = useCallback(
     async (...args: Args): Promise<ActionResult<Result>> => {
+      // Real mode: don't start a save that cannot reach the server (the demo works offline).
+      if (usesSupabase && !navigator.onLine) {
+        toast.error("You're offline. Nothing was saved: try again when you're connected.")
+        return { ok: false }
+      }
       setBusy(true)
       setFieldErrors({})
       try {

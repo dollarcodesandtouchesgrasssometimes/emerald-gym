@@ -5,6 +5,7 @@ import { fileURLToPath, URL } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig, loadEnv, type Plugin } from 'vite'
+import { VitePWA } from 'vite-plugin-pwa'
 import { brand, THEME_STORAGE_KEY } from './src/config/brand.ts'
 import { readSupabaseConfig } from './src/lib/supabase-config.ts'
 
@@ -31,6 +32,7 @@ function brandHtml(): Plugin {
 
   const replacements: Record<string, string> = {
     __BRAND_NAME__: escapeHtml(brand.name),
+    __BRAND_SHORT_NAME__: escapeHtml(brand.shortName),
     __BRAND_DESCRIPTION__: escapeHtml(brand.description),
     __BRAND_THEME_COLOR_LIGHT__: brand.themeColor.light,
     __BRAND_THEME_COLOR_DARK__: brand.themeColor.dark,
@@ -76,8 +78,9 @@ function productionGuards(env: Record<string, string>): Plugin {
       }
     },
     writeBundle() {
+      // Browsers hash inline scripts after turning CRLF into LF (Windows checkouts have CRLF).
       const html = readFileSync(join(outDir, 'index.html'), 'utf8')
-      const hashes = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => `'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`)
+      const hashes = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => `'sha256-${createHash('sha256').update(m[1].replace(/\r\n?/g, '\n')).digest('base64')}'`)
       const api = supabaseOrigin ? ` ${supabaseOrigin} ${supabaseOrigin.replace(/^http/, 'ws')}` : ''
       const csp = [
         "default-src 'self'",
@@ -106,10 +109,54 @@ function productionGuards(env: Record<string, string>): Plugin {
 
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
+
+/sw.js
+  Cache-Control: no-cache
 `
       writeFileSync(join(outDir, '_headers'), headers)
     },
   }
+}
+
+/**
+ * Installable app (PWA). The manifest comes from src/config/brand.ts; icons are generated from
+ * public/favicon.svg by `npm run pwa:icons` (pwa-assets.config.ts) and committed.
+ *
+ * The service worker precaches only this site's own built files (the app shell), so the app
+ * opens offline. Supabase is another origin and there is no runtime caching, so API, sign-in,
+ * storage (payment proofs, photos) and fitness data always go to the network and are never
+ * stored by the service worker. Updates wait for the user ("prompt"), see features/pwa.
+ */
+function installableApp() {
+  return VitePWA({
+    registerType: 'prompt',
+    injectRegister: false,
+    includeAssets: ['favicon.svg', 'favicon.ico', 'apple-touch-icon-180x180.png'],
+    manifest: {
+      id: '/',
+      name: brand.name,
+      short_name: brand.shortName,
+      description: brand.description,
+      start_url: '/',
+      scope: '/',
+      display: 'standalone',
+      theme_color: brand.themeColor.light,
+      background_color: brand.themeColor.light,
+      icons: [
+        { src: 'pwa-64x64.png', sizes: '64x64', type: 'image/png' },
+        { src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' },
+        { src: 'pwa-512x512.png', sizes: '512x512', type: 'image/png' },
+        { src: 'maskable-icon-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+      ],
+    },
+    workbox: {
+      globPatterns: ['**/*.{js,css,html,svg,png,ico}'],
+      // Deep links (/owner/members, /reset-password) open the cached shell offline.
+      navigateFallback: 'index.html',
+      cleanupOutdatedCaches: true,
+      // Deliberately no runtimeCaching: nothing from Supabase or any other origin is cached.
+    },
+  })
 }
 
 // https://vite.dev/config/
@@ -118,7 +165,7 @@ export default defineConfig(({ mode }) => ({
     // Remove this `apply` property to enable devtools for build as well
     apply: 'serve',
   },
-  plugins: [react(), tailwindcss(), brandHtml(), productionGuards({ ...loadEnv(mode, process.cwd(), 'VITE_'), ...pickVite(process.env) })],
+  plugins: [react(), tailwindcss(), brandHtml(), installableApp(), productionGuards({ ...loadEnv(mode, process.cwd(), 'VITE_'), ...pickVite(process.env) })],
   resolve: {
     alias: {
       // `@/features/theme` instead of `../../features/theme`

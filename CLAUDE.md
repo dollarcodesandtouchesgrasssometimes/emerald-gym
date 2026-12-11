@@ -20,6 +20,8 @@ helps the reusable foundation.
 - Tailwind CSS v4 via `@tailwindcss/vite` (no `tailwind.config.js`; config lives in CSS)
 - React Router 8 (data router: `createBrowserRouter`, routes in `src/router.tsx`)
 - Lucide React for icons; uqr (tiny, no dependencies) draws real QR codes as SVG
+- Installable app (PWA): vite-plugin-pwa; see `docs/PWA.md`. The service worker precaches only
+  the app's own files and must never cache Supabase responses (no runtime caching).
 - oxlint for linting; Vitest (dev only) for unit and workflow tests
 - Supabase (`@supabase/supabase-js`): schema, RLS and seed in `supabase/`; client in
   `src/lib/supabase.ts` (loaded lazily, so the demo build does not download it).
@@ -133,7 +135,7 @@ real file needs it.
 
 ## Scope boundaries (until the owner says otherwise)
 
-Not yet: online payment processing, AI API calls, WhatsApp or push delivery, staff and trainer screens, PWA service workers, deployment. In real backend
+Not yet: online payment processing, AI API calls, WhatsApp or push delivery, staff and trainer screens. In real backend
 mode these are switched off or labelled as simulated.
 Complete feature interfaces are built module by module in later phases.
 

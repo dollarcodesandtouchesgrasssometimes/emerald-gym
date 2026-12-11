@@ -17,6 +17,7 @@ import { getMembershipOverview, getNotificationPreferences, saveNotificationPref
 import { genderLabels, goalLabels } from '@/services/members'
 import type { MemberSummary } from '@/services/shared'
 import { updateMemberPreferences, useMemberPreferences, type MemberPreferences } from '@/store/member-preferences'
+import { InstallAppCard } from '@/features/pwa'
 import { useSettings } from '@/store/settings'
 import type { FitnessGoal } from '@/types/gym'
 
@@ -40,6 +41,7 @@ export function MemberProfilePage() {
             </div>
             <div className="space-y-6">
               <SupportCard />
+              <InstallAppCard />
               <MoreFeatures />
             </div>
           </div>

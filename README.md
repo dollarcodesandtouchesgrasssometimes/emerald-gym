@@ -158,7 +158,9 @@ migrations and how to apply them to a Supabase project.
 
 ## Deployment
 
-Cloudflare Pages + Supabase: see [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) for build
+Installable app (PWA): see [`docs/PWA.md`](docs/PWA.md).
+
+Cloudflare + Supabase: see [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) for build
 settings, environment variables, Supabase auth settings, rollback and backups. `npm run build`
 writes `dist/` including `dist/_headers` (security headers). On Cloudflare the build refuses to
 run without `VITE_DATA_SOURCE`, and refuses a secret Supabase key.

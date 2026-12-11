@@ -29,6 +29,12 @@ export const brand = {
     light: '#ffffff',
     dark: '#0b1210',
   },
+  /**
+   * Background behind the app icon on home screens (maskable and Apple icons).
+   * Keep in step with the fill in `public/favicon.svg`, the icon source; run
+   * `npm run pwa:icons` after changing either.
+   */
+  iconBackground: '#059669',
 } as const
 
 /** localStorage key that stores the user's theme preference. */

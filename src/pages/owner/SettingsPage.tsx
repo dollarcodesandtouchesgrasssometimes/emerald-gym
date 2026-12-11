@@ -2,6 +2,7 @@ import { ImageUp, RotateCcw, Trash2 } from 'lucide-react'
 import { useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
 import { BrandMark } from '@/components/BrandMark'
+import { InstallAppCard } from '@/features/pwa'
 import {
   Button,
   Card,
@@ -218,6 +219,7 @@ function BusinessSection() {
           </form>
         </CardContent>
       </Card>
+      <InstallAppCard />
     </>
   )
 }

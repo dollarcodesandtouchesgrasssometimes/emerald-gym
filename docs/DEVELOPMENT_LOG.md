@@ -4,6 +4,20 @@ Technical decisions and changes, newest first. Each entry says what changed and 
 
 ---
 
+## 2026-12-11 — Installable app (PWA)
+
+Details and test results: `docs/PWA.md`.
+
+- Added `vite-plugin-pwa` (dev) for the manifest and a Workbox service worker, and
+  `@vite-pwa/assets-generator` (dev) to generate icons from `public/favicon.svg`. Why: a standard,
+  maintained way to precache the app shell; writing a service worker by hand is easy to get wrong.
+- Only the app's own files are cached; no runtime caching, so Supabase data never lands in the
+  service worker cache. `npm run check:pwa` enforces this on the build output.
+- Updates use "prompt" mode, never an automatic reload, to protect open forms and workouts.
+- Fixed: CSP hash of the inline theme script was wrong on Windows (CRLF) builds.
+
+---
+
 ## 2026-12-12 — Day 5: production deployment preparation
 
 Details: `docs/DAY_5_REPORT.md`, guide: `docs/DEPLOYMENT.md`.

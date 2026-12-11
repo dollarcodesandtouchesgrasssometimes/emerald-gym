@@ -19,10 +19,13 @@ helps the reusable foundation.
 - React 19, TypeScript 7 (native compiler), Vite 8
 - Tailwind CSS v4 via `@tailwindcss/vite` (no `tailwind.config.js`; config lives in CSS)
 - React Router 8 (data router: `createBrowserRouter`, routes in `src/router.tsx`)
-- Lucide React for icons
+- Lucide React for icons; uqr (tiny, no dependencies) draws real QR codes as SVG
 - oxlint for linting; Vitest (dev only) for unit and workflow tests
+- Supabase (`@supabase/supabase-js`): schema, RLS and seed in `supabase/`; client in
+  `src/lib/supabase.ts` (loaded lazily, so the demo build does not download it).
+  `VITE_DATA_SOURCE=supabase` switches the services to the database; the default is the demo.
 - Planned, not yet added: shadcn/ui and a chart library (when a screen needs them),
-  Supabase/PostgreSQL, Cloudflare Pages deployment, Capacitor mobile packaging
+  Cloudflare Pages deployment, Capacitor mobile packaging
 
 ## Commands
 
@@ -34,6 +37,7 @@ npm test           # Vitest: domain rules + cross-portal service workflows
 npx tsc -b         # type check only
 npm run build      # type check + production build into dist/
 npm run preview    # serve the production build locally
+npm run db:seed:generate  # rebuild supabase/seed.sql from src/mocks (fictional dev data)
 ```
 
 Before finishing any change, run `npm run lint`, `npm test` and `npm run build` and report
@@ -50,7 +54,7 @@ you change a business rule in `domain/` or a multi-step service.
 | `features/`   | Self-contained feature modules. Each exposes a public `index.ts`.     |
 | `layouts/`    | Portal frames: `owner/`, `member/`, `shared/`, plus `RootLayout`.     |
 | `pages/`      | Screens, grouped by portal. A page composes layouts, components and features. |
-| `services/`   | The only data access layer (mock data now, Supabase later). Async functions. |
+| `services/`   | The only data access layer: the demo database, or Supabase via `services/remote/`. Async functions. |
 | `mocks/`      | Typed sample data. Imported **only** by `services/`.                  |
 | `domain/`     | Pure business rules (no React, no data access), e.g. membership status. |
 | `hooks/`      | Shared React hooks (`useAsync`, `useAction`).                          |
@@ -91,9 +95,21 @@ real file needs it.
   `services/mock-db.ts` so screens using `useAsync` refresh. The mock database is kept in
   memory only (no personal data in localStorage). One documented exception: fitness tables
   for the fictional demo members (`DEMO_MEMBER_IDS`) are saved under `<brand>:demo-fitness:v2`
-  so daily logging survives a reload. Progress photos are never saved or sent anywhere.
-- **Simulations are labelled.** Gateway payments, QR check-in, WhatsApp/push delivery and
-  automations are simulated; the UI must say so and never claim something was sent or settled.
+  so daily logging survives a reload. Progress photos are never saved or sent anywhere in the demo.
+- **Real backend mode** (`config/data-source.ts`). After sign-in, `services/remote/sync.ts`
+  loads every table the user may see into the same in-memory shape, so services keep their
+  code. `perform()` then saves by diffing that shape (`remote/tables.ts` maps rows) and
+  pushing inserts/updates/deletes; money, renewals, check-in and contact changes call RPCs
+  through `callRemote`. A refused or failed save rolls back, reloads and shows an error:
+  never fall back to demo data. Add a new table to `TABLES` in `remote/tables.ts`. The
+  Supabase session is kept in sessionStorage (per tab, gone when the tab closes); nothing
+  else is stored in the browser. Proofs and photos go to private Storage buckets and are
+  shown through 10-minute signed URLs.
+- **Simulations are labelled.** Gateway payments, WhatsApp/push delivery, the AI assistant and
+  (in demo mode) QR check-in and automations are simulated; the UI must say so and never claim
+  something was sent or settled. In real mode QR check-in uses one-time server codes and
+  automations write real in-app messages. Paid services go through `services/integrations.ts`
+  (all `not_configured`) and must run server-side. WhatsApp click-to-chat only opens wa.me links.
   Approving a manual payment requires the owner to confirm the money actually arrived.
 - **Money** is `Money { amountMinor, currency }` (integer minor units). Never use floats
   for money and never hardcode a currency symbol or currency icon; format with
@@ -111,12 +127,14 @@ real file needs it.
   functions). Frontend routing, feature flags and member-scoped services are not security.
   The Day 3 plan is in `docs/BACKEND_REQUIREMENTS.md`.
 - The demo portal switcher (`features/demo-portal`) is **not authentication** and only
-  renders in development. Member screens get the member id from `useCurrentMemberId()`.
+  renders in development demo mode. Member screens get the member id from
+  `useCurrentMemberId()` (the signed-in profile in real mode). Portals are guarded by
+  `features/auth` (`RequirePortal`), which is convenience only: RLS is the real check.
 
 ## Scope boundaries (until the owner says otherwise)
 
-Not yet: Supabase, real authentication, real payment processing, AI API calls, WhatsApp
-or push delivery, production QR verification, PWA service workers, deployment.
+Not yet: online payment processing, AI API calls, WhatsApp or push delivery, staff and trainer screens, PWA service workers, deployment. In real backend
+mode these are switched off or labelled as simulated.
 Complete feature interfaces are built module by module in later phases.
 
 ## Process
@@ -125,3 +143,13 @@ Complete feature interfaces are built module by module in later phases.
 - Do not modify unrelated files or remove existing functionality without explaining why.
 - Record notable technical decisions and changes in `docs/DEVELOPMENT_LOG.md`.
 - Do not claim something works unless it has been tested.
+
+## Database (supabase/)
+
+- Schema changes are new files in `supabase/migrations/`, never edits to applied ones.
+  Follow the rules in `supabase/README.md` (RLS on every table, gym-scoped composite keys,
+  role-checking SECURITY DEFINER functions with `search_path = ''`).
+- Members' fitness data and progress photos are private to the member: no owner or staff
+  policy. Trainers read them only when the member opted in.
+- Only the publishable key goes in `.env.local`. `src/lib/supabase.ts` refuses secret keys.
+- Never run migrations, seeds or resets against a remote project without the owner's approval.

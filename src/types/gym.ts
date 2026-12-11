@@ -23,6 +23,10 @@ export interface Member {
   notes: string
   /** Archived members are hidden from daily lists but keep their history. */
   archivedAt: IsoDateTime | null
+  /** When the owner invited the member to the app (real backend only). */
+  appInvitedAt?: IsoDateTime | null
+  /** The member's consent for their trainer to read their fitness logs (real backend only). */
+  shareFitnessWithTrainer?: boolean
 }
 
 export interface MembershipPlan {
@@ -87,6 +91,8 @@ export interface PaymentProof {
    * in-memory mock database and disappears on reload. Real uploads need file storage.
    */
   imageDataUrl?: string
+  /** Private storage path of the uploaded image (real backend only). */
+  storagePath?: string | null
 }
 
 export interface PaymentReview {
@@ -150,6 +156,8 @@ export interface Trainer {
   joinedOn: IsoDate
   monthlySalary: Money
   schedule: TrainerShift[]
+  /** True when the signed-in user may not see pay (members); monthlySalary is then a placeholder. */
+  salaryHidden?: boolean
 }
 
 export type ExpenseCategory = 'rent' | 'salaries' | 'utilities' | 'equipment' | 'maintenance' | 'marketing' | 'other'
@@ -178,17 +186,17 @@ export interface Announcement {
   isPinned: boolean
 }
 
-export type AutomationKind = 'membership_expiry' | 'overdue_payment' | 'welcome' | 'periodic_report'
+export type AutomationKind = 'membership_expiry' | 'overdue_payment' | 'inactive_member' | 'welcome' | 'periodic_report'
 
 export interface AutomationRule {
   id: Id
   kind: AutomationKind
   name: string
   isEnabled: boolean
-  /** Expiry: days before end date. Overdue: days after due. Ignored for welcome/report. */
+  /** Expiry: days before end date. Overdue: days after due. Inactive: days without a visit. Ignored for welcome/report. */
   offsetDays: number
   /** Periodic report frequency. */
-  frequency: 'weekly' | 'monthly'
+  frequency: 'daily' | 'weekly' | 'monthly'
   channels: NotificationChannel[]
   /** Message with placeholders such as {firstName}, {planName}, {endDate}, {amount}. */
   messageTemplate: string
@@ -209,4 +217,22 @@ export interface NotificationDelivery {
   status: 'simulated' | 'not_connected' | 'disabled'
   message: string
   createdAt: IsoDateTime
+}
+
+/** An in-app message an automation sent to one member (real backend: member_notifications). */
+export interface MemberNotification {
+  id: Id
+  memberId: Id
+  kind: AutomationKind
+  title: string
+  body: string
+  href: string | null
+  createdAt: IsoDateTime
+}
+
+/** What a member wants to be reminded about. Missing means "yes" for every option. */
+export interface MemberPreferences {
+  membershipReminders: boolean
+  activityReminders: boolean
+  announcements: boolean
 }

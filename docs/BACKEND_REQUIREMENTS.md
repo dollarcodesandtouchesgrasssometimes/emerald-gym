@@ -10,6 +10,30 @@ body for Supabase calls while keeping its function signature, so pages do not ch
 > simulated. **Real access control must be enforced by the database (row-level security)
 > and server code, never by frontend routing, the demo portal switcher or feature flags.**
 
+## Status: Day 3 (app wired to Supabase; 18 migrations applied to the live project)
+
+The app's services run on this schema when `VITE_DATA_SOURCE=supabase` (sign-in, all gym and
+fitness modules, private storage). Test results: [`DAY_3_TEST_REPORT.md`](DAY_3_TEST_REPORT.md).
+
+The schema in this document now exists as 18 migrations in [`supabase/migrations`](../supabase/migrations)
+(see [`supabase/README.md`](../supabase/README.md)). Where the built schema differs from the
+plan below, the migrations win:
+
+| Plan below | Built | Why |
+| --- | --- | --- |
+| `members.user_id` | `profiles.member_id` / `profiles.trainer_id` | One table maps a sign-in to a role, gym and member, so access rules read one place. |
+| Trainer salary on `trainers` | Separate `trainer_compensation` (owner only) | Members can read the trainer directory; salary must stay private. |
+| `session_sets` with `exercise_id` | `session_exercises` + `session_sets` | Keeps exercise order and rest per exercise, as `WorkoutSession` does. |
+| `nutrition_log`, `water_log`, `planned_items` | `nutrition_log_entries`, `water_log_entries`, `planned_meal_items` | Clearer names. |
+| Assignment `template_id` | `workout_template_id` / `nutrition_template_id` | Real foreign keys instead of one untyped id. |
+| `gym_settings` columns | `settings` + `feature_flags` jsonb | Maps 1:1 onto `BusinessSettings`; locale, currency and time zone are columns on `gyms`. |
+| Members insert their own QR check-in | No member check-in yet | QR needs signed tokens checked by an Edge Function (§5). |
+| Gateway payments | No client path | Paid only from a verified provider webhook (§8). |
+| `exercise-media`, `brand-assets` buckets | Not created | Added when licensed media / logo upload exist. |
+| Trainer sees shared data | Never progress photos | Photos stay member-only. |
+
+Not yet done in stage 1: services still use the mocks, no sign-in UI, no Edge Functions.
+
 ## 1. Roles and authentication
 
 | Role | Who | Can do |

@@ -1,3 +1,4 @@
+import { usesSupabase } from '@/config/data-source'
 import { getSettings } from '@/store/settings'
 import type { IsoDate, IsoDateTime } from '@/types/common'
 
@@ -8,9 +9,9 @@ import type { IsoDate, IsoDateTime } from '@/types/common'
  * written around (10 Dec 2026, from 6 pm), and the clock then ticks forward in real time
  * from when the page loaded. Dashboards always tell a consistent story, yet new
  * check-ins and payments still get distinct times.
- * When real data arrives, set USE_FIXED_CLOCK to false: nothing else changes.
+ * With the real backend (VITE_DATA_SOURCE=supabase) the clock is the real time.
  */
-const USE_FIXED_CLOCK = true
+const USE_FIXED_CLOCK = !usesSupabase
 // Keep in step with MOCK_TODAY in mocks/anchor.ts.
 const FIXED_NOW: IsoDateTime = '2026-12-10T18:00:00+05:30'
 const loadedAt = Date.now()

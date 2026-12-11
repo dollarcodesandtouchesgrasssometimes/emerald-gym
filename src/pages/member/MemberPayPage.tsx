@@ -3,11 +3,13 @@ import { useState, type ChangeEvent, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { AsyncView, Button, ButtonLink, Card, EmptyState, Input, Notice, Skeleton, toast } from '@/components/ui'
 import { paymentMethodLabels } from '@/config/business'
+import { usesSupabase } from '@/config/data-source'
 import { useCurrentMemberId } from '@/features/demo-portal'
-import { MemberPageHeader } from '@/features/member-app'
+import { MemberPageHeader, QrCode as PaymentQr } from '@/features/member-app'
 import { useAction } from '@/hooks/useAction'
 import { useAsync } from '@/hooks/useAsync'
 import { cn } from '@/lib/cn'
+import { upiPayUri } from '@/lib/deep-links'
 import { formatDate, formatMoney } from '@/lib/format'
 import { getPaymentContext, MAX_PROOF_BYTES, payWithGatewaySimulation, submitManualPayment, type ManualPaymentInput, type PaymentContext } from '@/services/member-portal'
 import { useSettings } from '@/store/settings'
@@ -181,12 +183,11 @@ function ManualPaymentForm({ method, context, memberId }: { method: Extract<Paym
         <Step number={1} title={method === 'upi' ? 'Pay with any UPI app' : 'Transfer to the gym account'} />
         {method === 'upi' ? (
           <div className="mt-4 flex flex-wrap items-center gap-5">
-            <div className="grid size-36 shrink-0 place-items-center rounded-2xl border-2 border-dashed bg-muted/40 text-center text-muted-foreground">
-              <span>
-                <QrCode className="mx-auto size-10" aria-hidden="true" />
-                <span className="mt-1 block text-[0.7rem] font-semibold">Gym QR placeholder</span>
-              </span>
-            </div>
+            <PaymentQr
+              value={upiPayUri({ upiId: payments.upiId, payeeName: payments.payeeName, amount: context.balance.due, note: `${context.membership.id.slice(0, 8)} renewal` })}
+              label={`UPI QR code to pay ${formatMoney(context.balance.due)} to ${payments.payeeName}`}
+              className="size-36 shrink-0 rounded-2xl border"
+            />
             <dl className="min-w-0 flex-1 space-y-3 text-sm">
               <CopyField label="UPI ID" value={payments.upiId} onCopy={copy} />
               <div>
@@ -213,7 +214,9 @@ function ManualPaymentForm({ method, context, memberId }: { method: Extract<Paym
             </div>
           </dl>
         )}
-        <p className="mt-4 text-xs text-muted-foreground">The QR image is a placeholder: no payment code is generated in this demo. Never pay anyone who contacts you claiming to be the gym.</p>
+        <p className="mt-4 text-xs text-muted-foreground">
+          {usesSupabase ? 'Scan with any UPI app: the amount is filled in. Check the payee name before you pay.' : 'Demo: the UPI ID is fictional, so do not pay it.'} Never pay anyone who contacts you claiming to be the gym.
+        </p>
       </Card>
 
       <Card className="space-y-4 p-5">

@@ -1,7 +1,8 @@
 import { RefreshCw } from 'lucide-react'
 import { AsyncView, ButtonLink, Card, Notice, Skeleton } from '@/components/ui'
 import { useCurrentMemberId } from '@/features/demo-portal'
-import { DemoQrCode, MemberPageHeader, MembershipCard } from '@/features/member-app'
+import { usesSupabase } from '@/config/data-source'
+import { DemoQrCode, LiveCheckInCode, MemberPageHeader, MembershipCard } from '@/features/member-app'
 import { useAsync } from '@/hooks/useAsync'
 import { formatDate } from '@/lib/format'
 import { DEMO_QR_PREFIX } from '@/services/attendance'
@@ -40,6 +41,13 @@ export function MembershipCardPage() {
                 )}
               </div>
 
+              {usesSupabase ? (
+                <Card className="p-6 text-center motion-safe:animate-rise">
+                  <p className="text-sm font-semibold tracking-wide text-muted-foreground uppercase">Member ID</p>
+                  <p className="mt-1 mb-5 font-mono text-3xl font-black tracking-widest">{member.memberCode}</p>
+                  {canTrain ? <LiveCheckInCode memberCode={member.memberCode} /> : <p className="text-sm text-muted-foreground">A check-in code appears here while your membership is active.</p>}
+                </Card>
+              ) : (
               <Card className="p-6 text-center motion-safe:animate-rise">
                 <p className="text-sm font-semibold tracking-wide text-muted-foreground uppercase">Member ID</p>
                 <p className="mt-1 font-mono text-3xl font-black tracking-widest">{member.memberCode}</p>
@@ -54,10 +62,13 @@ export function MembershipCardPage() {
                   <span className="mt-1 block font-mono text-foreground">{payload}</span>
                 </p>
               </Card>
+              )}
 
-              <Notice tone="simulation" title="Why the QR code is a demo" className="@3xl:col-span-2">
-                A real check-in code must be signed by the gym’s server and expire after a short time, so a screenshot cannot be reused. That needs the backend and authentication phase. Until then this pattern is decorative and your member ID is what counts.
-              </Notice>
+              {!usesSupabase && (
+                <Notice tone="simulation" title="Why the QR code is a demo" className="@3xl:col-span-2">
+                  A real check-in code must be signed by the gym’s server and expire after a short time, so a screenshot cannot be reused. That needs the backend and authentication phase. Until then this pattern is decorative and your member ID is what counts.
+                </Notice>
+              )}
             </div>
           )
         }}

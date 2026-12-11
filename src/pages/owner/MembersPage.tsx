@@ -1,10 +1,11 @@
-import { Download, Search, Upload, UserPlus, Users } from 'lucide-react'
+import { Archive, Download, Search, Upload, UserPlus, Users, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import {
   AsyncView,
   Button,
   Card,
+  ConfirmDialog,
   DataTable,
   EmptyState,
   Input,
@@ -18,11 +19,12 @@ import {
 } from '@/components/ui'
 import { ImportMembersDialog, MemberFormDrawer } from '@/features/members'
 import { MembershipStatusBadge } from '@/features/memberships'
+import { useAction } from '@/hooks/useAction'
 import { useAsync } from '@/hooks/useAsync'
 import { downloadText } from '@/lib/csv'
 import { formatDate, formatMoney } from '@/lib/format'
 import { today } from '@/lib/clock'
-import { exportMembersCsv, listMembers, type MemberSummary } from '@/services/members'
+import { archiveMembers, exportMembersCsv, listMembers, type MemberSummary } from '@/services/members'
 
 const PAGE_SIZE = 15
 
@@ -45,7 +47,7 @@ function matchesStatus(member: MemberSummary, status: string): boolean {
   return member.status === status
 }
 
-const columns: Column<MemberSummary>[] = [
+const baseColumns: Column<MemberSummary>[] = [
   {
     key: 'name',
     header: 'Member',
@@ -72,9 +74,37 @@ const columns: Column<MemberSummary>[] = [
   },
 ]
 
-function MemberCard({ member }: { member: MemberSummary }) {
+interface Selection {
+  isSelected: (id: string) => boolean
+  toggle: (id: string) => void
+}
+
+function SelectBox({ member, selection }: { member: MemberSummary; selection: Selection }) {
   return (
-    <Link to={`/owner/members/${member.id}`} className="flex items-start justify-between gap-3">
+    <input
+      type="checkbox"
+      className="size-4 accent-primary"
+      aria-label={`Select ${member.fullName}`}
+      checked={selection.isSelected(member.id)}
+      onChange={() => selection.toggle(member.id)}
+    />
+  )
+}
+
+function MemberCard({ member, selection }: { member: MemberSummary; selection: Selection }) {
+  return (
+    <div className="flex items-start gap-3">
+      <div className="pt-1">
+        <SelectBox member={member} selection={selection} />
+      </div>
+      <MemberCardLink member={member} />
+    </div>
+  )
+}
+
+function MemberCardLink({ member }: { member: MemberSummary }) {
+  return (
+    <Link to={`/owner/members/${member.id}`} className="flex min-w-0 flex-1 items-start justify-between gap-3">
       <div className="min-w-0">
         <p className="font-medium">{member.fullName}</p>
         <p className="text-sm text-muted-foreground">
@@ -92,7 +122,9 @@ function MemberCard({ member }: { member: MemberSummary }) {
 export function MembersPage() {
   const members = useAsync(listMembers)
   const [params, setParams] = useSearchParams()
-  const [dialog, setDialog] = useState<'add' | 'import' | null>(null)
+  const [dialog, setDialog] = useState<'add' | 'import' | 'archive' | null>(null)
+  const [selected, setSelected] = useState<Set<string>>(() => new Set())
+  const archive = useAction(archiveMembers, { success: (count) => `Archived ${count} ${count === 1 ? 'member' : 'members'}. History is kept.` })
   const query = params.get('q') ?? ''
   const status = params.get('status') ?? 'all'
   const planId = params.get('plan') ?? 'all'
@@ -132,10 +164,42 @@ export function MembersPage() {
     return [{ value: 'all', label: 'All plans' }, ...[...plans].map(([value, label]) => ({ value, label }))]
   }, [all])
 
-  const exportCsv = async () => {
-    const csv = await exportMembersCsv(filtered.map((member) => member.id))
+  // Only members still in the list count, so a stale selection never acts on hidden rows.
+  const chosen = filtered.filter((member) => selected.has(member.id))
+  const selection: Selection = {
+    isSelected: (id) => selected.has(id),
+    toggle: (id) =>
+      setSelected((current) => {
+        const next = new Set(current)
+        if (next.has(id)) next.delete(id)
+        else next.add(id)
+        return next
+      }),
+  }
+  const pageRows = paginate(filtered, Math.min(page, Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))), PAGE_SIZE)
+  const allOnPage = pageRows.length > 0 && pageRows.every((member) => selected.has(member.id))
+  const togglePage = () =>
+    setSelected((current) => {
+      const next = new Set(current)
+      for (const member of pageRows) {
+        if (allOnPage) next.delete(member.id)
+        else next.add(member.id)
+      }
+      return next
+    })
+  const columns: Column<MemberSummary>[] = [
+    {
+      key: 'select',
+      header: <input type="checkbox" className="size-4 accent-primary" aria-label="Select all members on this page" checked={allOnPage} onChange={togglePage} />,
+      cell: (member) => <SelectBox member={member} selection={selection} />,
+    },
+    ...baseColumns,
+  ]
+
+  const exportCsv = async (list: MemberSummary[]) => {
+    const csv = await exportMembersCsv(list.map((member) => member.id))
     downloadText(`members-${today()}.csv`, csv)
-    toast.success(`Exported ${filtered.length} ${filtered.length === 1 ? 'member' : 'members'} to CSV.`)
+    toast.success(`Exported ${list.length} ${list.length === 1 ? 'member' : 'members'} to CSV.`)
   }
 
   const currentPage = Math.min(page, Math.max(1, Math.ceil(filtered.length / PAGE_SIZE)))
@@ -151,7 +215,7 @@ export function MembersPage() {
             <Button variant="secondary" onClick={() => setDialog('import')}>
               <Upload aria-hidden="true" /> Import
             </Button>
-            <Button variant="secondary" onClick={exportCsv} disabled={!filtered.length}>
+            <Button variant="secondary" onClick={() => exportCsv(filtered)} disabled={!filtered.length}>
               <Download aria-hidden="true" /> Export
             </Button>
             <Button onClick={() => setDialog('add')}>
@@ -172,15 +236,31 @@ export function MembersPage() {
             <Select label="Plan" hideLabel value={planId} onChange={(event) => setParam('plan', event.target.value)} options={planOptions} />
           </div>
         </div>
+        {chosen.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 border-b bg-muted/40 px-4 py-2" role="region" aria-label="Bulk actions">
+            <p className="mr-auto text-sm font-medium" aria-live="polite">
+              {chosen.length} selected
+            </p>
+            <Button size="sm" variant="secondary" onClick={() => exportCsv(chosen)}>
+              <Download aria-hidden="true" /> Export selected
+            </Button>
+            <Button size="sm" variant="secondary" onClick={() => setDialog('archive')} disabled={chosen.every((member) => member.archivedAt)}>
+              <Archive aria-hidden="true" /> Archive
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>
+              <X aria-hidden="true" /> Clear
+            </Button>
+          </div>
+        )}
         <AsyncView state={members} loading={<div className="space-y-2 p-4">{Array.from({ length: 6 }, (_, index) => <Skeleton key={index} className="h-12" />)}</div>}>
           {() => (
             <>
               <DataTable
                 caption="Members"
                 columns={columns}
-                rows={paginate(filtered, currentPage, PAGE_SIZE)}
+                rows={pageRows}
                 getRowKey={(member) => member.id}
-                mobileCard={(member) => <MemberCard member={member} />}
+                mobileCard={(member) => <MemberCard member={member} selection={selection} />}
                 empty={
                   all.length === 0 ? (
                     <EmptyState icon={Users} title="No members yet" description="Add your first member or import a CSV." action={<Button onClick={() => setDialog('add')}>Add member</Button>} />
@@ -201,6 +281,17 @@ export function MembersPage() {
 
       <MemberFormDrawer open={dialog === 'add'} onClose={() => setDialog(null)} />
       <ImportMembersDialog open={dialog === 'import'} onClose={() => setDialog(null)} />
+      <ConfirmDialog
+        open={dialog === 'archive'}
+        onClose={() => setDialog(null)}
+        tone="danger"
+        title={`Archive ${chosen.length} ${chosen.length === 1 ? 'member' : 'members'}?`}
+        description="They will be hidden from the member list and blocked from checking in. Payments and attendance history are kept, and you can restore each one later."
+        confirmLabel="Archive members"
+        onConfirm={async () => {
+          if ((await archive.run(chosen.map((member) => member.id))).ok) setSelected(new Set())
+        }}
+      />
     </>
   )
 }

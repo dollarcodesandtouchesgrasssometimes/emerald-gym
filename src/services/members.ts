@@ -159,13 +159,45 @@ export function updateMember(memberId: Id, input: MemberInput): Promise<Member> 
 
 /** Archive hides a member from daily lists and blocks check-in. History is kept. */
 export function archiveMember(memberId: Id): Promise<void> {
-  return perform(() =>
+  return archiveMembers([memberId]).then(() => undefined)
+}
+
+/** Bulk archive in one save: all or nothing. Already archived members are skipped. */
+export function archiveMembers(memberIds: Id[]): Promise<number> {
+  return perform(() => {
+    let archived = 0
     mutate((draft) => {
-      const member = draft.members.find((item) => item.id === memberId)
-      if (!member) throw new ServiceError('This member no longer exists.')
-      member.archivedAt = nowIso()
-    }),
-  )
+      for (const memberId of memberIds) {
+        const member = draft.members.find((item) => item.id === memberId)
+        if (!member) throw new ServiceError('A selected member no longer exists. Reload and try again.')
+        if (member.archivedAt) continue
+        member.archivedAt = nowIso()
+        archived++
+      }
+    })
+    return archived
+  })
+}
+
+/**
+ * Real backend: lets the member create a sign-in. They sign up with the email on their
+ * record; after confirming it, the database links the account to this member.
+ */
+export function inviteMemberToApp(memberId: Id): Promise<void> {
+  return perform(() => {
+    const member = db().members.find((item) => item.id === memberId)
+    if (!member) throw new ServiceError('This member no longer exists.')
+    if (member.archivedAt) throw new ServiceError('Restore this member before inviting them.')
+    if (!isEmail(member.email)) throw new ServiceError('Add an email address to this member first. They sign up with it.')
+    mutate((draft) => {
+      draft.members.find((item) => item.id === memberId)!.appInvitedAt = nowIso()
+    })
+  })
+}
+
+/** Whether the member has a sign-in account linked (real backend only). */
+export function hasAppAccount(memberId: Id): boolean {
+  return db().linkedMemberIds.includes(memberId)
 }
 
 export function restoreMember(memberId: Id): Promise<void> {

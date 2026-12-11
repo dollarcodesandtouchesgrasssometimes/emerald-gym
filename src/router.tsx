@@ -1,6 +1,7 @@
 import { createBrowserRouter, type RouteObject } from 'react-router'
 import { LoadingState } from '@/components/ui'
 import { getAllModules } from '@/config/modules'
+import { HomeRedirect, RequirePortal } from '@/features/auth'
 import { ModuleGate } from '@/layouts/shared/ModuleGate'
 import { RootLayout } from '@/layouts/RootLayout'
 import { ModulePlaceholderPage } from '@/pages/ModulePlaceholderPage'
@@ -88,23 +89,38 @@ const routes: RouteObject[] = [
     errorElement: <RouteErrorPage />,
     hydrateFallbackElement: <LoadingState />,
     children: [
-      { index: true, element: <PortalSelectPage /> },
+      { index: true, element: <HomeRedirect demo={<PortalSelectPage />} /> },
+      // Sign-in screens (real backend only; in demo mode they redirect to the portal picker).
+      { path: 'login', lazy: async () => ({ Component: (await import('@/pages/auth/AuthPages')).LoginPage }) },
+      { path: 'signup', lazy: async () => ({ Component: (await import('@/pages/auth/AuthPages')).SignUpPage }) },
+      { path: 'forgot-password', lazy: async () => ({ Component: (await import('@/pages/auth/AuthPages')).ForgotPasswordPage }) },
+      { path: 'reset-password', lazy: async () => ({ Component: (await import('@/pages/auth/AuthPages')).ResetPasswordPage }) },
       {
         path: 'owner',
-        lazy: async () => ({ Component: (await import('@/layouts/owner/OwnerLayout')).OwnerLayout }),
+        element: <RequirePortal portal="owner" />,
         children: [
-          { index: true, lazy: async () => ({ Component: (await import('@/pages/owner/OwnerDashboardPage')).OwnerDashboardPage }) },
-          ...moduleRoutes('owner'),
-          { path: '*', element: <NotFoundPage /> },
+          {
+            lazy: async () => ({ Component: (await import('@/layouts/owner/OwnerLayout')).OwnerLayout }),
+            children: [
+              { index: true, lazy: async () => ({ Component: (await import('@/pages/owner/OwnerDashboardPage')).OwnerDashboardPage }) },
+              ...moduleRoutes('owner'),
+              { path: '*', element: <NotFoundPage /> },
+            ],
+          },
         ],
       },
       {
         path: 'member',
-        lazy: async () => ({ Component: (await import('@/layouts/member/MemberLayout')).MemberLayout }),
+        element: <RequirePortal portal="member" />,
         children: [
-          { index: true, lazy: async () => ({ Component: (await import('@/pages/member/MemberHomePage')).MemberHomePage }) },
-          ...moduleRoutes('member'),
-          { path: '*', element: <NotFoundPage /> },
+          {
+            lazy: async () => ({ Component: (await import('@/layouts/member/MemberLayout')).MemberLayout }),
+            children: [
+              { index: true, lazy: async () => ({ Component: (await import('@/pages/member/MemberHomePage')).MemberHomePage }) },
+              ...moduleRoutes('member'),
+              { path: '*', element: <NotFoundPage /> },
+            ],
+          },
         ],
       },
       // Development-only UI catalogue. `import.meta.env.DEV` is false in production

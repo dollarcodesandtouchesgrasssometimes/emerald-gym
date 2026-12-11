@@ -3,9 +3,9 @@ import { membershipBalance } from '@/domain/payments'
 import { today } from '@/lib/clock'
 import { checkIn } from './attendance'
 import { assignTemplate } from './fitness'
-import { getMemberAttendance, getMembershipOverview, listMemberPayments, requestRenewal, submitManualPayment } from './member-portal'
+import { getMemberAttendance, getMemberInbox, getMembershipOverview, getNotificationPreferences, listMemberPayments, requestRenewal, saveNotificationPreferences, submitManualPayment } from './member-portal'
 import { assignMembership } from './memberships'
-import { createMember, emptyMemberInput } from './members'
+import { archiveMembers, createMember, emptyMemberInput } from './members'
 import { db } from './mock-db'
 import { addWater, deleteWater, getMealPlanWeek, getNutritionDay, logPlannedMeals, savePlannedMeal } from './nutrition'
 import { approvePayment, rejectPayment } from './payments'
@@ -115,5 +115,23 @@ describe('member data stays private to its member', () => {
   it('does not return another member’s workout', async () => {
     const session = await startSession('m01', { empty: true })
     await expect(getSession('m05', session.id)).resolves.toBeNull()
+  })
+})
+
+describe('Day 4 owner tools and member preferences', () => {
+  it('bulk archive archives in one step and skips members already archived', async () => {
+    const ids = db().members.filter((member) => !member.archivedAt && member.id !== 'm01').slice(-2).map((member) => member.id)
+    await expect(archiveMembers(ids)).resolves.toBe(2)
+    await expect(archiveMembers(ids)).resolves.toBe(0)
+    expect(db().members.filter((member) => ids.includes(member.id)).every((member) => member.archivedAt)).toBe(true)
+  })
+
+  it('a member who turns announcements off only sees pinned notices', async () => {
+    const before = (await getMemberInbox('m01')).items.filter((item) => item.kind === 'announcement').length
+    await saveNotificationPreferences('m01', { membershipReminders: true, activityReminders: true, announcements: false })
+    const after = (await getMemberInbox('m01')).items.filter((item) => item.kind === 'announcement')
+    expect(after.length).toBeLessThanOrEqual(before)
+    expect(after.every((item) => item.isPinned)).toBe(true)
+    await expect(getNotificationPreferences('m01')).resolves.toMatchObject({ announcements: false })
   })
 })

@@ -1,11 +1,13 @@
+import { usesSupabase } from '@/config/data-source'
 import { getMembershipStatus } from '@/domain/membership'
 import { localDateOf, localHourOf, nowIso, today } from '@/lib/clock'
 import { addDays, dayOfWeek } from '@/lib/dates'
 import { getSettings } from '@/store/settings'
-import type { Id, IsoDate } from '@/types/common'
+import type { Id, IsoDate, IsoDateTime } from '@/types/common'
 import type { AttendanceRecord, CheckInMethod, Member } from '@/types/gym'
 import { db, mutate, newId } from './mock-db'
 import { perform, respond, ServiceError } from './mock-latency'
+import { callRemote, callRpc } from './remote/sync'
 import { isActiveOn, memberFullName } from './shared'
 
 /**
@@ -97,7 +99,7 @@ export function searchCheckInCandidates(query: string): Promise<CheckInEligibili
 }
 
 export function checkIn(memberId: Id, method: CheckInMethod): Promise<AttendanceRecord> {
-  return perform(() => {
+  const action = () => {
     const member = db().members.find((item) => item.id === memberId)
     if (!member) throw new ServiceError('This member no longer exists.')
     const status = eligibility(member)
@@ -110,7 +112,16 @@ export function checkIn(memberId: Id, method: CheckInMethod): Promise<Attendance
       draft.attendance.push(record)
       return record
     })
-  })
+  }
+  if (usesSupabase) {
+    // The database checks staff role, archive state, open visits and the membership rule.
+    return callRemote((sb) => sb.rpc('check_in_member', { p_member_id: memberId, p_method: method }), action).then((row: { id: Id }) => {
+      const record = db().attendance.find((item) => item.id === row.id)
+      if (!record) throw new ServiceError('Checked in, but the visit could not be loaded. Refresh the page.')
+      return record
+    })
+  }
+  return perform(action)
 }
 
 export function checkOut(recordId: Id): Promise<AttendanceRecord> {
@@ -123,6 +134,45 @@ export function checkOut(recordId: Id): Promise<AttendanceRecord> {
       return record
     }),
   )
+}
+
+// --- Secure QR check-in (real backend) ----------------------------------------------------
+
+export interface CheckInCode {
+  /** The text inside the QR code. */
+  token: string
+  /** Null in the demo (the demo code never expires and is not secure). */
+  expiresAt: IsoDateTime | null
+}
+
+/**
+ * Member: a fresh one-time check-in code. Real backend: random, valid for 60 seconds,
+ * usable once, stored only as a hash (issue_check_in_token). Demo: the member code.
+ */
+export async function issueCheckInCode(memberCode: string): Promise<CheckInCode> {
+  if (!usesSupabase) return { token: `${DEMO_QR_PREFIX}${memberCode}`, expiresAt: null }
+  const rows = await callRpc<{ token: string; expires_at: string }[]>('issue_check_in_token')
+  const row = rows[0]
+  if (!row) throw new ServiceError('Could not create a check-in code. Try again.')
+  return { token: row.token, expiresAt: row.expires_at }
+}
+
+/**
+ * Front desk: check a member in from a scanned code. The database checks the code
+ * (this gym, not expired, not used before), then the usual check-in rules.
+ */
+export function checkInWithCode(payload: string): Promise<AttendanceRecord> {
+  if (!usesSupabase) {
+    return validateDemoQr(payload).then((result) => {
+      if (!result.ok || !result.eligibility) throw new ServiceError(result.message)
+      return checkIn(result.eligibility.member.id, 'qr')
+    })
+  }
+  return callRemote((sb) => sb.rpc('check_in_with_token' as never, { p_token: payload.trim() } as never)).then((row: { id: Id }) => {
+    const record = db().attendance.find((item) => item.id === row.id)
+    if (!record) throw new ServiceError('Checked in, but the visit could not be loaded. Refresh the page.')
+    return record
+  })
 }
 
 /** Prefix of the demo QR payload printed on member cards: 'EMERALD-DEMO:EG-1001'. */
@@ -139,6 +189,8 @@ export interface QrValidation {
  * It does not verify a signature or expiry — that needs a server.
  */
 export function validateDemoQr(payload: string): Promise<QrValidation> {
+  // The demo QR has no signature: never accept it against real data.
+  if (usesSupabase) return Promise.resolve({ ok: false, message: 'QR scanning needs signed member codes (not built yet). Use manual check-in.', eligibility: null })
   return perform(() => {
     if (!getSettings().checkIn.qrEnabled) return { ok: false, message: 'QR check-in is turned off in Settings.', eligibility: null }
     const text = payload.trim()

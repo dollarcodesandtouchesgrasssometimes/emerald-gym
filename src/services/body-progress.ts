@@ -1,3 +1,4 @@
+import { usesSupabase } from '@/config/data-source'
 import { createErrors, isIsoDate } from '@/domain/validation'
 import { today } from '@/lib/clock'
 import { addDays } from '@/lib/dates'
@@ -5,6 +6,7 @@ import type { Id, IsoDate } from '@/types/common'
 import type { BodyMeasurement, FitnessProfile, ProgressPhoto } from '@/types/fitness'
 import { db, mutate, newId, type MockDatabase } from './mock-db'
 import { perform, respond, ServiceError } from './mock-latency'
+import { removePrivateFile, signedUrls, uploadPrivateFile } from './remote/sync'
 import { requireMember } from './shared'
 
 /** Member body progress: weight, measurements, goals and private progress photos. */
@@ -50,11 +52,16 @@ export async function getBodyProgress(memberId: Id): Promise<BodyProgress> {
     }),
   ) as Record<MeasurementField, FieldProgress>
   const profile = profileOf(data, memberId)
+  let photos = data.progressPhotos.filter((photo) => photo.memberId === memberId).sort((a, b) => b.takenOn.localeCompare(a.takenOn))
+  if (usesSupabase) {
+    const urls = await signedUrls('progress-photos', photos.flatMap((photo) => (photo.storagePath ? [photo.storagePath] : [])))
+    photos = photos.map((photo) => (photo.storagePath ? { ...photo, dataUrl: urls.get(photo.storagePath) ?? '' } : photo))
+  }
   return respond({
     entries: [...entries].reverse(),
     fields,
     goals: { goalWeightKg: profile.goalWeightKg, goalBodyFatPercent: profile.goalBodyFatPercent, goalWaistCm: profile.goalWaistCm },
-    photos: data.progressPhotos.filter((photo) => photo.memberId === memberId).sort((a, b) => b.takenOn.localeCompare(a.takenOn)),
+    photos,
   })
 }
 
@@ -116,27 +123,43 @@ export function deleteBodyEntry(memberId: Id, entryId: Id): Promise<void> {
   })
 }
 
-// --- Photos (memory only) ----------------------------------------------------------
+// --- Photos ------------------------------------------------------------------------------
+// Demo: kept in memory for this session only, never uploaded. Real backend: uploaded to the
+// private progress-photos bucket (only the member can read it) and shown via signed URLs.
 
 export const MAX_PHOTO_BYTES = 5 * 1024 * 1024
 
-/** Keeps a progress photo in memory for this session. It is never uploaded or stored. */
-export function addProgressPhoto(memberId: Id, input: { takenOn: IsoDate; pose: ProgressPhoto['pose']; dataUrl: string; note: string }): Promise<void> {
-  return perform(() => {
-    requireMember(db(), memberId)
-    if (!input.dataUrl.startsWith('data:image/')) throw new ServiceError('Choose an image.')
-    if (!isIsoDate(input.takenOn) || input.takenOn > today()) throw new ServiceError('Choose today or an earlier date.')
-    mutate((draft) => {
-      draft.progressPhotos.push({ id: newId('ph'), memberId, takenOn: input.takenOn, pose: input.pose, dataUrl: input.dataUrl, note: input.note.trim().slice(0, 140) })
-    })
-  }, 60)
+export async function addProgressPhoto(memberId: Id, input: { takenOn: IsoDate; pose: ProgressPhoto['pose']; dataUrl: string; note: string }): Promise<void> {
+  requireMember(db(), memberId)
+  if (!input.dataUrl.startsWith('data:image/')) throw new ServiceError('Choose an image.')
+  if (!isIsoDate(input.takenOn) || input.takenOn > today()) throw new ServiceError('Choose today or an earlier date.')
+  const id = newId('ph')
+  let storagePath: string | undefined
+  if (usesSupabase) {
+    const extension = input.dataUrl.slice('data:image/'.length).split(/[;+]/)[0] || 'jpg'
+    storagePath = `${memberId}/${id}.${extension}`
+    await uploadPrivateFile('progress-photos', storagePath, input.dataUrl)
+  }
+  try {
+    await perform(() => {
+      mutate((draft) => {
+        draft.progressPhotos.push({ id, memberId, takenOn: input.takenOn, pose: input.pose, dataUrl: input.dataUrl, note: input.note.trim().slice(0, 140), storagePath })
+      })
+    }, 60)
+  } catch (error) {
+    if (storagePath) await removePrivateFile('progress-photos', storagePath).catch(() => undefined)
+    throw error
+  }
 }
 
-export function deleteProgressPhoto(memberId: Id, photoId: Id): Promise<void> {
-  return perform(() => {
+export async function deleteProgressPhoto(memberId: Id, photoId: Id): Promise<void> {
+  const photo = db().progressPhotos.find((item) => item.id === photoId && item.memberId === memberId)
+  await perform(() => {
     requireMember(db(), memberId)
     mutate((draft) => {
-      draft.progressPhotos = draft.progressPhotos.filter((photo) => !(photo.id === photoId && photo.memberId === memberId))
+      draft.progressPhotos = draft.progressPhotos.filter((item) => !(item.id === photoId && item.memberId === memberId))
     })
   }, 60)
+  // The record is gone; remove the file too (a leftover file is unreachable without its record).
+  if (photo?.storagePath) await removePrivateFile('progress-photos', photo.storagePath).catch(() => undefined)
 }

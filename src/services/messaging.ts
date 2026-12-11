@@ -1,8 +1,9 @@
+import { usesSupabase } from '@/config/data-source'
 import { notificationChannelConnection } from '@/config/business'
 import { getMembershipStatus } from '@/domain/membership'
 import { membershipBalance } from '@/domain/payments'
 import { createErrors, isBlank } from '@/domain/validation'
-import { nowIso, today } from '@/lib/clock'
+import { localDateOf, nowIso, today } from '@/lib/clock'
 import { addDays, daysBetween } from '@/lib/dates'
 import { formatDate, formatMoney } from '@/lib/format'
 import { getSettings } from '@/store/settings'
@@ -10,6 +11,7 @@ import type { Id } from '@/types/common'
 import type { Announcement, AnnouncementAudience, AutomationRule, NotificationChannel, NotificationDelivery } from '@/types/gym'
 import { db, mutate, newId, type MockDatabase } from './mock-db'
 import { perform, respond, ServiceError } from './mock-latency'
+import { callRemote } from './remote/sync'
 import { memberFullName } from './shared'
 
 /**
@@ -141,9 +143,10 @@ export function deleteAnnouncement(announcementId: Id): Promise<void> {
 
 export const automationKindInfo: Record<AutomationRule['kind'], { title: string; description: string; placeholders: string[] }> = {
   membership_expiry: { title: 'Membership expiry', description: 'Reminds members before their plan ends.', placeholders: ['{firstName}', '{planName}', '{endDate}', '{gymName}'] },
-  overdue_payment: { title: 'Overdue payment', description: 'Reminds members with an unpaid balance after the term started.', placeholders: ['{firstName}', '{amount}', '{planName}', '{gymName}'] },
+  overdue_payment: { title: 'Overdue payment', description: 'Reminds members with an unpaid balance after the term started. Repeats at most once a week.', placeholders: ['{firstName}', '{amount}', '{planName}', '{gymName}'] },
+  inactive_member: { title: 'Inactive member', description: 'Nudges members with an active plan who have not visited for a while. At most once a week.', placeholders: ['{firstName}', '{daysAway}', '{gymName}'] },
   welcome: { title: 'Welcome message', description: 'Greets members on the first day of their first membership.', placeholders: ['{firstName}', '{planName}', '{gymName}'] },
-  periodic_report: { title: 'Periodic report', description: 'Sends the owner a business summary.', placeholders: ['{activeMembers}', '{revenue}', '{checkIns}', '{gymName}'] },
+  periodic_report: { title: 'Business summary', description: 'Sends the owner a business summary (shown in the delivery log).', placeholders: ['{period}', '{activeMembers}', '{revenue}', '{checkIns}', '{newMembers}', '{gymName}'] },
 }
 
 export function listAutomationRules(): Promise<AutomationRule[]> {
@@ -167,7 +170,7 @@ function matchRule(data: MockDatabase, rule: AutomationRule): RuleMatch[] {
   const members = new Map(data.members.filter((member) => !member.archivedAt).map((member) => [member.id, member]))
 
   if (rule.kind === 'periodic_report') {
-    const days = rule.frequency === 'weekly' ? 7 : 30
+    const days = rule.frequency === 'daily' ? 1 : rule.frequency === 'weekly' ? 7 : 30
     const since = addDays(onDate, -days + 1)
     const revenue = data.payments.filter((payment) => payment.status === 'paid' && (payment.paidAt ?? '').slice(0, 10) >= since)
     const active = [...members.values()].filter((member) => data.memberships.some((term) => term.memberId === member.id && term.startDate <= onDate && onDate <= term.endDate))
@@ -176,11 +179,24 @@ function matchRule(data: MockDatabase, rule: AutomationRule): RuleMatch[] {
       recipient: 'Owner',
       message: fill(rule.messageTemplate, {
         gymName,
+        period: rule.frequency[0].toUpperCase() + rule.frequency.slice(1),
+        newMembers: String(data.members.filter((member) => member.joinedOn >= since).length),
         activeMembers: String(active.length),
         revenue: formatMoney({ amountMinor: revenue.reduce((sum, payment) => sum + payment.amount.amountMinor, 0), currency }),
         checkIns: String(data.attendance.filter((record) => record.checkInAt.slice(0, 10) >= since).length),
       }),
     }]
+  }
+
+  if (rule.kind === 'inactive_member') {
+    return [...members.values()].flatMap((member) => {
+      const term = data.memberships.find((item) => item.memberId === member.id && item.startDate <= onDate && onDate <= item.endDate)
+      if (!term) return []
+      const visits = data.attendance.filter((record) => record.memberId === member.id).map((record) => localDateOf(record.checkInAt)).sort()
+      const last = visits.at(-1) ?? term.startDate
+      const daysAway = daysBetween(last, onDate)
+      return daysAway >= Math.max(rule.offsetDays, 1) ? [{ recipient: memberFullName(member), message: fill(rule.messageTemplate, { firstName: member.firstName, gymName, daysAway: String(daysAway) }) }] : []
+    })
   }
 
   return data.memberships.flatMap((term) => {
@@ -219,7 +235,7 @@ export function validateRule(rule: AutomationRule): Record<string, string> {
   if (isBlank(rule.name)) check.add('name', 'Enter a name.')
   if (isBlank(rule.messageTemplate)) check.add('messageTemplate', 'Write the message.')
   if (!rule.channels.length) check.add('channels', 'Choose at least one channel.')
-  if ((rule.kind === 'membership_expiry' || rule.kind === 'overdue_payment') && !(rule.offsetDays >= 0 && rule.offsetDays <= 60)) {
+  if ((rule.kind === 'membership_expiry' || rule.kind === 'overdue_payment' || rule.kind === 'inactive_member') && !(rule.offsetDays >= 0 && rule.offsetDays <= 60)) {
     check.add('offsetDays', 'Enter 0 to 60 days.')
   }
   return check.errors
@@ -248,8 +264,21 @@ export function setRuleEnabled(ruleId: Id, isEnabled: boolean): Promise<void> {
   )
 }
 
-/** "Run now": records simulated deliveries for today's matches. Nothing is sent. */
+/**
+ * "Run now". Demo: records simulated deliveries for today's matches. Real backend: the
+ * database runner sends in-app messages (each member at most once per event) and records
+ * WhatsApp/push as "not connected". The same runner runs every morning (pg_cron).
+ */
 export function runRuleNow(ruleId: Id): Promise<{ recipients: number; deliveries: NotificationDelivery[] }> {
+  if (usesSupabase) {
+    const rule = db().automationRules.find((item) => item.id === ruleId)
+    if (rule && !rule.isEnabled) return Promise.reject(new ServiceError('Turn the rule on before running it.'))
+    const before = new Set(db().deliveries.map((item) => item.id))
+    return callRemote((sb) => sb.rpc('run_automations_now' as never, { p_rule_id: ruleId } as never)).then((sent) => ({
+      recipients: Number(sent),
+      deliveries: db().deliveries.filter((item) => !before.has(item.id)),
+    }))
+  }
   return perform(() =>
     mutate((draft) => {
       const rule = draft.automationRules.find((item) => item.id === ruleId)

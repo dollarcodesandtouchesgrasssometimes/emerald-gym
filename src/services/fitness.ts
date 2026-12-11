@@ -1,3 +1,4 @@
+import { usesSupabase } from '@/config/data-source'
 import { createErrors, isBlank } from '@/domain/validation'
 import { nowIso } from '@/lib/clock'
 import type { Id } from '@/types/common'
@@ -23,6 +24,7 @@ export function listExercises(): Promise<Exercise[]> {
  * sample data and removes in-memory photos and assistant chats. Demo only.
  */
 export function resetMyFitnessData(memberId: Id): Promise<void> {
+  if (usesSupabase) return Promise.reject(new ServiceError('Resetting to sample data is only available in the demo.'))
   return perform(() => {
     if (!db().members.some((member) => member.id === memberId)) throw new ServiceError('Member not found.')
     resetMemberFitnessData(memberId)

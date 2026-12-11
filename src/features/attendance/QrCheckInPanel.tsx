@@ -1,8 +1,9 @@
-import { QrCode, ScanLine } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
+import { Camera, QrCode, ScanLine } from 'lucide-react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Button, Input, Notice, StatusBadge } from '@/components/ui'
+import { usesSupabase } from '@/config/data-source'
 import { useAction } from '@/hooks/useAction'
-import { checkIn, DEMO_QR_PREFIX, validateDemoQr, type QrValidation } from '@/services/attendance'
+import { checkIn, checkInWithCode, DEMO_QR_PREFIX, validateDemoQr, type QrValidation } from '@/services/attendance'
 import { useSettings } from '@/store/settings'
 
 const SAMPLE_CODES = ['EG-1001', 'EG-1002', 'EG-1008', 'EG-1013', 'EG-9999']
@@ -13,6 +14,87 @@ const SAMPLE_CODES = ['EG-1001', 'EG-1002', 'EG-1008', 'EG-1013', 'EG-9999']
  * a static code can be copied. Production needs signed, expiring codes checked server-side.
  */
 export function QrCheckInPanel() {
+  return usesSupabase ? <SecureQrCheckIn /> : <DemoQrCheckIn />
+}
+
+/**
+ * Real backend: the member shows a one-time code from their app (valid 60 s, single use).
+ * A USB/Bluetooth scanner types the code into the field and presses Enter; phones and
+ * tablets whose browser can read QR codes get a camera button. The database validates it.
+ */
+function SecureQrCheckIn() {
+  const { checkIn: checkInSettings } = useSettings()
+  const [payload, setPayload] = useState('')
+  const [scanning, setScanning] = useState(false)
+  const submitCode = useAction(checkInWithCode, { success: 'Checked in by QR. The visit is on the list below.' })
+  const canUseCamera = typeof window !== 'undefined' && 'BarcodeDetector' in window
+
+  const send = async (value: string) => {
+    if (!value.trim() || submitCode.isBusy) return
+    setPayload('')
+    await submitCode.run(value)
+  }
+
+  if (!checkInSettings.qrEnabled) return <Notice>QR check-in is turned off. Turn it on in Settings → Check-in.</Notice>
+  return (
+    <div className="space-y-4">
+      <form onSubmit={(event) => { event.preventDefault(); void send(payload) }} className="flex flex-col gap-2 sm:flex-row sm:items-end">
+        <div className="flex-1">
+          <Input label="Member's check-in code" value={payload} onChange={(event) => setPayload(event.target.value)} autoComplete="off" hint="Scan the code in the member's app. Codes work once and expire after a minute." />
+        </div>
+        <Button type="submit" disabled={!payload.trim() || submitCode.isBusy} className="sm:mb-7">
+          <ScanLine aria-hidden="true" /> {submitCode.isBusy ? 'Checking…' : 'Check in'}
+        </Button>
+      </form>
+      {canUseCamera && (
+        <Button variant="secondary" onClick={() => setScanning((on) => !on)}>
+          <Camera aria-hidden="true" /> {scanning ? 'Stop camera' : 'Scan with camera'}
+        </Button>
+      )}
+      {scanning && <CameraScanner onCode={(code) => { setScanning(false); void send(code) }} />}
+    </div>
+  )
+}
+
+interface BarcodeDetectorLike { detect: (source: HTMLVideoElement) => Promise<{ rawValue: string }[]> }
+
+/** Reads QR codes from the camera with the browser's built-in BarcodeDetector (no library). */
+function CameraScanner({ onCode }: { onCode: (code: string) => void }) {
+  const video = useRef<HTMLVideoElement>(null)
+  const latest = useRef(onCode)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => {
+    latest.current = onCode
+  })
+  useEffect(() => {
+    let stream: MediaStream | null = null
+    let timer = 0
+    const Detector = (window as unknown as { BarcodeDetector: new (options: { formats: string[] }) => BarcodeDetectorLike }).BarcodeDetector
+    const detector = new Detector({ formats: ['qr_code'] })
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } }).then(
+      (media) => {
+        stream = media
+        if (!video.current) return
+        video.current.srcObject = media
+        void video.current.play()
+        timer = window.setInterval(async () => {
+          if (!video.current || video.current.readyState < 2) return
+          const found = (await detector.detect(video.current).catch(() => []))[0]
+          if (found?.rawValue) latest.current(found.rawValue)
+        }, 300)
+      },
+      () => setError('The camera is not available. Allow camera access, or use a scanner.'),
+    )
+    return () => {
+      window.clearInterval(timer)
+      stream?.getTracks().forEach((track) => track.stop())
+    }
+  }, [])
+  if (error) return <Notice tone="danger">{error}</Notice>
+  return <video ref={video} muted playsInline className="aspect-square w-full max-w-sm rounded-xl border bg-black object-cover" aria-label="Camera preview for scanning" />
+}
+
+function DemoQrCheckIn() {
   const { checkIn: checkInSettings } = useSettings()
   const [payload, setPayload] = useState('')
   const [result, setResult] = useState<QrValidation | null>(null)

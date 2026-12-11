@@ -1,3 +1,4 @@
+import { usesSupabase } from '@/config/data-source'
 import { createStore } from '@/store/create-store'
 import type { Id } from '@/types/common'
 
@@ -22,4 +23,4 @@ export const demoMembers: { id: Id; label: string }[] = [
 export const demoMemberStore = createStore<Id>(() => DEMO_MEMBER_ID)
 
 /** Whether to show the portal switcher: development builds only. */
-export const showDemoPortalSwitcher = import.meta.env.DEV
+export const showDemoPortalSwitcher = import.meta.env.DEV && !usesSupabase

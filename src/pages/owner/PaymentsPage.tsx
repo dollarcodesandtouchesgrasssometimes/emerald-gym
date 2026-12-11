@@ -25,6 +25,7 @@ import { PaymentStatusBadge, SimulationBadge } from '@/features/memberships'
 import { GatewaySimulationDialog, RecordPaymentDialog, ReviewPaymentDialog } from '@/features/payments'
 import { useAsync } from '@/hooks/useAsync'
 import { formatDate, formatDateTime, formatMoney, formatNumber } from '@/lib/format'
+import { WhatsAppButton } from '@/features/messaging'
 import { getPaymentCounts, listOutstanding, listPayments, type OutstandingRow, type PaymentRow } from '@/services/payments'
 import type { PaymentChannel, PaymentStatus } from '@/types/gym'
 
@@ -248,6 +249,18 @@ function RowActions({ payment, onReview }: { payment: PaymentRow; onReview: () =
   )
 }
 
+function DuesWhatsApp({ row, compact }: { row: OutstandingRow; compact?: boolean }) {
+  return (
+    <WhatsAppButton
+      phone={row.member.phone}
+      template="dues"
+      values={{ name: row.member.name.split(' ')[0] ?? row.member.name, plan: row.plan?.name ?? 'gym', endDate: formatDate(row.membership.endDate), amount: formatMoney(row.balance.due) }}
+      label={`Send ${row.member.name} a WhatsApp reminder`}
+      compact={compact}
+    />
+  )
+}
+
 function Outstanding({ onCollect }: { onCollect: (row: OutstandingRow) => void }) {
   const rows = useAsync(listOutstanding)
   return (
@@ -277,7 +290,10 @@ function Outstanding({ onCollect }: { onCollect: (row: OutstandingRow) => void }
                       <p className="text-muted-foreground">{row.plan?.name} · from {formatDate(row.membership.startDate)}</p>
                       <p className="font-medium text-danger">{formatMoney(row.balance.due)} due</p>
                     </div>
-                    <Button size="sm" variant="secondary" onClick={() => onCollect(row)}>Collect</Button>
+                    <div className="flex gap-2">
+                      <DuesWhatsApp row={row} />
+                      <Button size="sm" variant="secondary" onClick={() => onCollect(row)}>Collect</Button>
+                    </div>
                   </div>
                 )}
                 columns={[
@@ -287,7 +303,12 @@ function Outstanding({ onCollect }: { onCollect: (row: OutstandingRow) => void }
                   { key: 'state', header: 'State', cell: (row) => (row.balance.isOverdue ? <StatusBadge tone="danger">Overdue</StatusBadge> : <StatusBadge tone="info">Upcoming</StatusBadge>) },
                   { key: 'review', header: 'In review', align: 'right', hideBelow: 'lg', cell: (row) => (row.balance.underReview.amountMinor ? formatMoney(row.balance.underReview) : '—') },
                   { key: 'due', header: 'Due', align: 'right', cell: (row) => <span className="font-medium text-danger">{formatMoney(row.balance.due)}</span> },
-                  { key: 'action', header: <span className="sr-only">Actions</span>, align: 'right', cell: (row) => <Button size="sm" variant="secondary" onClick={() => onCollect(row)} aria-label={`Collect payment from ${row.member.name}`}>Collect</Button> },
+                  { key: 'action', header: <span className="sr-only">Actions</span>, align: 'right', cell: (row) => (
+                      <div className="flex justify-end gap-2">
+                        <DuesWhatsApp row={row} compact />
+                        <Button size="sm" variant="secondary" onClick={() => onCollect(row)} aria-label={`Collect payment from ${row.member.name}`}>Collect</Button>
+                      </div>
+                    ) },
                 ]}
               />
             </Card>

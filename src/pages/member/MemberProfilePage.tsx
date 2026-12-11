@@ -1,7 +1,8 @@
 import { CalendarCheck, ChevronRight, Clock, CreditCard, IdCard, Mail, MapPin, Monitor, Moon, Phone, Sun, Wallet } from 'lucide-react'
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import { AsyncView, Button, Card, CardContent, CardHeader, ConfirmDialog, Input, Select, Skeleton } from '@/components/ui'
+import { AsyncView, Button, Card, CardContent, CardHeader, ConfirmDialog, Input, Select, Skeleton, Switch } from '@/components/ui'
+import { usesSupabase } from '@/config/data-source'
 import { getModules, MEMBER_TAB_IDS, modulePath } from '@/config/modules'
 import { useCurrentMemberId } from '@/features/demo-portal'
 import { MemberPageHeader } from '@/features/member-app'
@@ -11,7 +12,8 @@ import { useAsync } from '@/hooks/useAsync'
 import { cn } from '@/lib/cn'
 import { formatDate } from '@/lib/format'
 import { resetMyFitnessData } from '@/services/fitness'
-import { getMembershipOverview, updateMemberContact, type MemberContactInput } from '@/services/member-portal'
+import { signOut, useAuth } from '@/services/auth'
+import { getMembershipOverview, getNotificationPreferences, saveNotificationPreferences, setFitnessSharing, updateMemberContact, type MemberContactInput } from '@/services/member-portal'
 import { genderLabels, goalLabels } from '@/services/members'
 import type { MemberSummary } from '@/services/shared'
 import { updateMemberPreferences, useMemberPreferences, type MemberPreferences } from '@/store/member-preferences'
@@ -33,7 +35,8 @@ export function MemberProfilePage() {
               <AccountLinks />
               <ContactForm key={member.id} member={member} memberId={memberId} />
               <Preferences />
-              <DemoDataCard memberId={memberId} />
+              <NotificationSettings memberId={memberId} />
+              {usesSupabase ? <AccountCard member={member} /> : <DemoDataCard memberId={memberId} />}
             </div>
             <div className="space-y-6">
               <SupportCard />
@@ -306,6 +309,68 @@ function DemoDataCard({ memberId }: { memberId: string }) {
           if (!(await reset.run(memberId)).ok) throw new Error('Not reset')
         }}
       />
+    </Card>
+  )
+}
+
+/** Which reminders the gym's automations may send. Payment updates always show. */
+function NotificationSettings({ memberId }: { memberId: string }) {
+  const preferences = useAsync(() => getNotificationPreferences(memberId), [memberId])
+  const save = useAction(saveNotificationPreferences, { success: 'Notification settings saved.' })
+  const options = [
+    { key: 'membershipReminders', label: 'Membership and payment reminders', description: 'Plan ending soon and pending payments.' },
+    { key: 'activityReminders', label: 'Activity reminders', description: 'A nudge when you have not visited for a while.' },
+    { key: 'announcements', label: 'Gym announcements', description: 'News and timings from the gym. Pinned notices always show.' },
+  ] as const
+  return (
+    <Card>
+      <CardHeader title="Notifications" description="Shown in your in-app inbox." />
+      <CardContent className="space-y-4">
+        <AsyncView state={preferences} loading={<Skeleton className="h-32" />}>
+          {(current) => (
+            <div className="space-y-4">
+              {options.map((option) => (
+                <Switch
+                  key={option.key}
+                  checked={current[option.key]}
+                  disabled={save.isBusy}
+                  onChange={(checked) => void save.run(memberId, { ...current, [option.key]: checked })}
+                  label={option.label}
+                  description={option.description}
+                />
+              ))}
+            </div>
+          )}
+        </AsyncView>
+      </CardContent>
+    </Card>
+  )
+}
+
+/** Real backend: who is signed in, trainer sharing consent, and sign out. */
+function AccountCard({ member }: { member: MemberSummary }) {
+  const auth = useAuth()
+  const share = useAction(setFitnessSharing, { success: (on) => (on ? 'Your trainer can now see your fitness logs.' : 'Your fitness logs are private again.') })
+  const shared = member.shareFitnessWithTrainer ?? false
+  return (
+    <Card>
+      <CardHeader title="Account" description={auth.status === 'ready' ? `Signed in as ${auth.profile.email}` : undefined} />
+      <CardContent className="space-y-5">
+        <Switch
+          checked={shared}
+          disabled={share.isBusy || !member.trainerId}
+          onChange={(checked) => void share.run(checked)}
+          label="Share my fitness logs with my trainer"
+          description={
+            member.trainerId
+              ? 'Workouts, food diary, targets and measurements. Your gym owner never sees them. Progress photos are never shared.'
+              : 'You do not have an assigned trainer.'
+          }
+        />
+        <Button variant="secondary" onClick={() => void signOut()}>
+          Sign out
+        </Button>
+      </CardContent>
     </Card>
   )
 }

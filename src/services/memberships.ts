@@ -1,3 +1,4 @@
+import { usesSupabase } from '@/config/data-source'
 import { getMembershipStatus } from '@/domain/membership'
 import { applyDiscount, membershipBalance, type MembershipBalance } from '@/domain/payments'
 import { createErrors, isBlank, isIsoDate } from '@/domain/validation'
@@ -7,7 +8,7 @@ import type { Id, IsoDate, Money, PaymentMethod } from '@/types/common'
 import type { Membership, MembershipPlan, MembershipStatus } from '@/types/gym'
 import { db, mutate, newId } from './mock-db'
 import { perform, respond, ServiceError } from './mock-latency'
-import { createPaymentRecord } from './payments'
+import { createPaymentRecord, recordPayment } from './payments'
 import { isActiveOn, memberFullName } from './shared'
 
 /** Membership plans and membership terms (assignment, renewal, history). */
@@ -171,7 +172,14 @@ export interface AssignMembershipInput {
 }
 
 /** Sells a plan to a member: creates the term and, optionally, its payment. */
-export function assignMembership(input: AssignMembershipInput): Promise<Membership> {
+export async function assignMembership(input: AssignMembershipInput): Promise<Membership> {
+  if (usesSupabase && input.payment) {
+    // Real backend: payments are written only by the record_payment database function.
+    const membership = await assignMembership({ ...input, payment: null })
+    const { method, reference, settlementVerified } = input.payment
+    await recordPayment({ membershipId: membership.id, amountMajor: 0, method, reference, settlementVerified, notes: '' }, () => membership.price.amountMinor)
+    return membership
+  }
   return perform(() => {
     const data = db()
     const member = data.members.find((item) => item.id === input.memberId)

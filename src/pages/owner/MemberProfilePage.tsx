@@ -22,13 +22,15 @@ import {
 import { paymentMethodLabels } from '@/config/business'
 import { AssignMembershipDialog, MembershipStatusBadge, PaymentStatusBadge, SimulationBadge } from '@/features/memberships'
 import { MemberFormDrawer } from '@/features/members'
+import { WhatsAppButton } from '@/features/messaging'
 import { RecordPaymentDialog } from '@/features/payments'
 import { useAction } from '@/hooks/useAction'
 import { useAsync } from '@/hooks/useAsync'
 import { formatDate, formatDateTime, formatMoney, formatNumber } from '@/lib/format'
 import { checkIn } from '@/services/attendance'
 import { getMemberProfile, type MemberProfile } from '@/services/member-profile'
-import { archiveMember, genderLabels, goalLabels, restoreMember } from '@/services/members'
+import { archiveMember, genderLabels, goalLabels, hasAppAccount, inviteMemberToApp, restoreMember } from '@/services/members'
+import { usesSupabase } from '@/config/data-source'
 
 type Section = 'overview' | 'memberships' | 'payments' | 'attendance'
 type DialogName = 'edit' | 'assign' | 'payment' | 'archive' | null
@@ -90,6 +92,17 @@ function ProfileContent({ profile }: { profile: MemberProfile }) {
                 <Button variant="secondary" onClick={() => setDialog('edit')}>
                   <Pencil aria-hidden="true" /> Edit
                 </Button>
+                <WhatsAppButton
+                  phone={member.phone}
+                  template={member.balanceDue && member.balanceDue.amountMinor > 0 ? 'dues' : 'renewal'}
+                  values={{
+                    name: member.firstName,
+                    plan: member.plan?.name ?? 'gym',
+                    endDate: member.membership ? formatDate(member.membership.endDate) : '',
+                    amount: member.balanceDue ? formatMoney(member.balanceDue) : '',
+                  }}
+                  label={`Message ${member.fullName} on WhatsApp`}
+                />
                 <Button variant="secondary" disabled={doCheckIn.isBusy} onClick={() => doCheckIn.run()}>
                   <LogIn aria-hidden="true" /> Check in
                 </Button>
@@ -200,7 +213,37 @@ function Overview({ profile }: { profile: MemberProfile }) {
           />
         </CardContent>
       </Card>
+      {usesSupabase && <AppAccessCard profile={profile} />}
     </div>
+  )
+}
+
+/** Real backend: invite the member to create a sign-in for the member app. */
+function AppAccessCard({ profile }: { profile: MemberProfile }) {
+  const { member } = profile
+  const invite = useAction(inviteMemberToApp, { success: `${member.fullName} can now create an account.` })
+  const linked = hasAppAccount(member.id)
+  return (
+    <Card>
+      <CardHeader title="Member app" />
+      <CardContent className="space-y-3 text-sm">
+        {linked ? (
+          <p>{member.firstName} has an account and can sign in.</p>
+        ) : member.appInvitedAt ? (
+          <p>
+            Invited on {formatDate(member.appInvitedAt.slice(0, 10))}. Ask them to open the app, choose "Create your account" and sign up with{' '}
+            <strong>{member.email}</strong>.
+          </p>
+        ) : (
+          <>
+            <p className="text-muted-foreground">Let {member.firstName} sign in to the member app with the email on file.</p>
+            <Button variant="secondary" disabled={invite.isBusy || Boolean(member.archivedAt)} onClick={() => void invite.run(member.id)}>
+              Invite to the app
+            </Button>
+          </>
+        )}
+      </CardContent>
+    </Card>
   )
 }
 

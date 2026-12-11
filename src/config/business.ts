@@ -62,6 +62,14 @@ export interface BusinessSettings {
   notifications: {
     enabledChannels: Record<NotificationChannel, boolean>
   }
+  /** WhatsApp click-to-chat: opens WhatsApp on the owner's device with a typed message. Nothing is sent by the app. */
+  whatsapp: {
+    /** Added to local phone numbers, e.g. '91'. */
+    countryCode: string
+    /** Placeholders: {name}, {gym}, {plan}, {endDate}, {amount}. */
+    renewalTemplate: string
+    duesTemplate: string
+  }
   features: FeatureFlags
 }
 
@@ -96,6 +104,11 @@ export const defaultBusinessSettings: BusinessSettings = {
   },
   checkIn: { qrEnabled: true, requireActiveMembership: true },
   notifications: { enabledChannels: { in_app: true, push: false, whatsapp: false } },
+  whatsapp: {
+    countryCode: '91',
+    renewalTemplate: 'Hi {name}, your {plan} membership at {gym} ends on {endDate}. Reply here or visit the desk to renew.',
+    duesTemplate: 'Hi {name}, a balance of {amount} is due on your {plan} membership at {gym}. You can pay by UPI in the app or at the desk.',
+  },
   features: defaultFeatureFlags,
 }
 

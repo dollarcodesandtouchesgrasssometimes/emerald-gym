@@ -22,6 +22,7 @@ import {
   Textarea,
 } from '@/components/ui'
 import { notificationChannelConnection, notificationChannelLabels } from '@/config/business'
+import { usesSupabase } from '@/config/data-source'
 import { ChannelStatusBadge, DeliveryLog, deliveryStatusLabels } from '@/features/messaging'
 import { useAction } from '@/hooks/useAction'
 import { useAsync } from '@/hooks/useAsync'
@@ -39,10 +40,12 @@ function ruleSchedule(rule: AutomationRule): string {
       return `${rule.offsetDays} ${rule.offsetDays === 1 ? 'day' : 'days'} before a plan ends`
     case 'overdue_payment':
       return `${rule.offsetDays} ${rule.offsetDays === 1 ? 'day' : 'days'} after an unpaid term starts`
+    case 'inactive_member':
+      return `After ${rule.offsetDays} ${rule.offsetDays === 1 ? 'day' : 'days'} without a visit`
     case 'welcome':
       return 'On the first day of a first membership'
     case 'periodic_report':
-      return rule.frequency === 'weekly' ? 'Every Monday morning' : 'On the 1st of each month'
+      return rule.frequency === 'daily' ? 'Every morning' : rule.frequency === 'weekly' ? 'Every Monday morning' : 'On the 1st of each month'
   }
 }
 
@@ -54,15 +57,22 @@ export function AutomationsPage() {
   const toggle = useAction(setRuleEnabled, { success: 'Rule updated.' })
   const run = useAction(runRuleNow, {
     success: ({ recipients, deliveries }) =>
-      recipients === 0 ? 'Ran the rule: nobody matches today, so nothing was queued.' : `Simulated run for ${recipients} ${recipients === 1 ? 'recipient' : 'recipients'}: ${deliveries.map((item) => `${notificationChannelLabels[item.channel]} ${deliveryStatusLabels[item.status].toLowerCase()}`).join(', ')}.`,
+      usesSupabase ? (recipients === 0 ? 'Ran the rule: no new messages (nobody matches, or they already got this one).' : `Sent ${recipients} in-app ${recipients === 1 ? 'message' : 'messages'}. WhatsApp and push are not connected.`)
+      : recipients === 0 ? 'Ran the rule: nobody matches today, so nothing was queued.' : `Simulated run for ${recipients} ${recipients === 1 ? 'recipient' : 'recipients'}: ${deliveries.map((item) => `${notificationChannelLabels[item.channel]} ${deliveryStatusLabels[item.status].toLowerCase()}`).join(', ')}.`,
   })
 
   return (
     <>
       <PageHeader title="Automations" description="Reminders and reports that run on a schedule." />
-      <Notice tone="simulation" title="Automations are simulated" className="mb-6">
-        No scheduler or messaging service is connected yet. “Run now” calculates who would receive each message today and records it in the delivery log. WhatsApp and push need backend integrations before anything is actually sent.
-      </Notice>
+      {usesSupabase ? (
+        <Notice title="In-app messages are real; WhatsApp and push are not connected" className="mb-6">
+          Enabled rules run every morning at 8:00 (if the daily schedule is set up) and when you press “Run now”. Each member gets a reminder at most once per event, however often the rules run. WhatsApp and push are recorded as “not connected” until a provider is configured.
+        </Notice>
+      ) : (
+        <Notice tone="simulation" title="Automations are simulated" className="mb-6">
+          No scheduler or messaging service is connected yet. “Run now” calculates who would receive each message today and records it in the delivery log. WhatsApp and push need backend integrations before anything is actually sent.
+        </Notice>
+      )}
       <div className="grid gap-6 xl:grid-cols-[1fr_22rem]">
         <AsyncView state={rules} loading={<Skeleton className="h-96 rounded-xl" />}>
           {(data) =>
@@ -192,7 +202,7 @@ function RuleForm({ rule, onDone }: { rule: AutomationRule; onDone: () => void }
   const save = useAction(saveAutomationRule, { success: 'Rule saved.' })
   const errors = save.fieldErrors
   const info = automationKindInfo[rule.kind]
-  const usesOffset = rule.kind === 'membership_expiry' || rule.kind === 'overdue_payment'
+  const usesOffset = rule.kind === 'membership_expiry' || rule.kind === 'overdue_payment' || rule.kind === 'inactive_member'
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
@@ -205,7 +215,7 @@ function RuleForm({ rule, onDone }: { rule: AutomationRule; onDone: () => void }
       <Input label="Rule name" required value={values.name} onChange={(event) => setValues({ ...values, name: event.target.value })} error={errors.name} />
       {usesOffset && (
         <Input
-          label={rule.kind === 'membership_expiry' ? 'Days before the plan ends' : 'Days after the term starts'}
+          label={rule.kind === 'membership_expiry' ? 'Days before the plan ends' : rule.kind === 'inactive_member' ? 'Days without a visit' : 'Days after the term starts'}
           type="number"
           min="0"
           max="60"
@@ -215,7 +225,7 @@ function RuleForm({ rule, onDone }: { rule: AutomationRule; onDone: () => void }
         />
       )}
       {rule.kind === 'periodic_report' && (
-        <Select label="Frequency" value={values.frequency} onChange={(event) => setValues({ ...values, frequency: event.target.value as AutomationRule['frequency'] })} options={[{ value: 'weekly', label: 'Weekly' }, { value: 'monthly', label: 'Monthly' }]} />
+        <Select label="Frequency" value={values.frequency} onChange={(event) => setValues({ ...values, frequency: event.target.value as AutomationRule['frequency'] })} options={[{ value: 'daily', label: 'Daily' }, { value: 'weekly', label: 'Weekly' }, { value: 'monthly', label: 'Monthly' }]} />
       )}
       <FieldGroup legend="Channels">
         {errors.channels && <p className="text-sm text-danger">{errors.channels}</p>}

@@ -274,4 +274,6 @@ export interface ProgressPhoto {
   /** In-memory data URL of a downscaled copy. */
   dataUrl: string
   note: string
+  /** Private storage path (real backend only). `dataUrl` then holds a short-lived signed URL. */
+  storagePath?: string
 }

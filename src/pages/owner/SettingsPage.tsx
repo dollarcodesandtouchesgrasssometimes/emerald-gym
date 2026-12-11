@@ -1,4 +1,4 @@
-import { ImageUp, QrCode, RotateCcw, Trash2 } from 'lucide-react'
+import { ImageUp, RotateCcw, Trash2 } from 'lucide-react'
 import { useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
 import { BrandMark } from '@/components/BrandMark'
@@ -13,8 +13,10 @@ import {
   Notice,
   PageHeader,
   Select,
+  StatusBadge,
   Switch,
   Tabs,
+  Textarea,
   toast,
 } from '@/components/ui'
 import {
@@ -31,18 +33,25 @@ import {
 } from '@/config/business'
 import { featureFlagLabels, type FeatureFlag } from '@/config/features'
 import { createErrors, isBlank, isEmail, isPhone } from '@/domain/validation'
+import { QrCode } from '@/features/member-app'
 import { ThemeToggle } from '@/features/theme'
+import { upiPayUri } from '@/lib/deep-links'
 import { cn } from '@/lib/cn'
 import { formatDate, formatDateTime, formatMoney } from '@/lib/format'
 import { nowIso, today } from '@/lib/clock'
 import { resetDemoData } from '@/services/mock-db'
-import { resetSettings, updateSettings, useSettings } from '@/store/settings'
+import { resetSettings, useSettings } from '@/store/settings'
+import { usesSupabase } from '@/config/data-source'
+import { errorMessage } from '@/services/mock-latency'
+import { saveSettings } from '@/services/settings'
+import { integrations } from '@/services/integrations'
+import type { BusinessSettings as Settings } from '@/config/business'
 import type { PaymentMethod } from '@/types/common'
 import type { NotificationChannel } from '@/types/gym'
 
 type Section = 'business' | 'branding' | 'regional' | 'payments' | 'check-in' | 'notifications' | 'modules' | 'demo'
 
-const sections: { value: Section; label: string }[] = [
+const allSections: { value: Section; label: string }[] = [
   { value: 'business', label: 'Business' },
   { value: 'branding', label: 'Branding' },
   { value: 'regional', label: 'Regional' },
@@ -52,21 +61,37 @@ const sections: { value: Section; label: string }[] = [
   { value: 'modules', label: 'Modules' },
   { value: 'demo', label: 'Demo data' },
 ]
+// The demo-data tools make no sense against real data.
+const sections = allSections.filter((item) => !(usesSupabase && item.value === 'demo'))
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0]
 const MAX_LOGO_BYTES = 200 * 1024
 
+/** Saves a settings change; the success message shows only once it is saved. */
+function persist(change: (current: Settings) => Settings, message: string): Promise<boolean> {
+  return saveSettings(change).then(
+    () => {
+      toast.success(message)
+      return true
+    },
+    (error: unknown) => {
+      toast.error(errorMessage(error))
+      return false
+    },
+  )
+}
+
 /**
- * Business settings. Saved in this browser (store/settings.ts) until a backend exists.
- * Settings are business configuration, not personal data, so browser storage is fine.
+ * Business settings. Demo: saved in this browser (business configuration, not personal
+ * data). Real backend: saved to the gym's settings in the database (owner only).
  */
 export function SettingsPage() {
   const [params, setParams] = useSearchParams()
   const section = (sections.find((item) => item.value === params.get('section'))?.value ?? 'business') as Section
   return (
     <>
-      <PageHeader title="Settings" description="Saved in this browser for the demo. A backend will store them per business." />
+      <PageHeader title="Settings" description={usesSupabase ? 'Saved for your gym. Changes apply to everyone using the app.' : 'Saved in this browser for the demo.'} />
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[12rem_1fr]">
         <div className="min-w-0 lg:hidden">
           <Tabs id="settings" label="Settings sections" value={section} onChange={(value) => setParams({ section: value }, { replace: true })} items={sections} />
@@ -95,7 +120,7 @@ export function SettingsPage() {
           {section === 'check-in' && <CheckInSection />}
           {section === 'notifications' && <NotificationsSection />}
           {section === 'modules' && <ModulesSection />}
-          {section === 'demo' && <DemoSection />}
+          {section === 'demo' && !usesSupabase && <DemoSection />}
         </div>
       </div>
     </>
@@ -117,8 +142,7 @@ function useDraft<K extends keyof BusinessSettings>(key: K) {
   const [draft, setDraft] = useState<BusinessSettings[K]>(settings[key])
   const isDirty = JSON.stringify(draft) !== JSON.stringify(settings[key])
   const save = (message: string) => {
-    updateSettings((current) => ({ ...current, [key]: draft }))
-    toast.success(message)
+    void persist((current) => ({ ...current, [key]: draft }), message)
   }
   return { draft, setDraft, isDirty, save, reset: () => setDraft(settings[key]) }
 }
@@ -219,8 +243,7 @@ function BrandingSection() {
     if (file.size > MAX_LOGO_BYTES) return setLogoError('Keep the logo under 200 KB for this preview.')
     const reader = new FileReader()
     reader.onload = () => {
-      updateSettings((current) => ({ ...current, branding: { ...current.branding, logoDataUrl: String(reader.result) } }))
-      toast.success('Logo updated.')
+      void persist((current) => ({ ...current, branding: { ...current.branding, logoDataUrl: String(reader.result) } }), 'Logo updated.')
     }
     reader.onerror = () => setLogoError('Could not read that file.')
     reader.readAsDataURL(file)
@@ -239,7 +262,7 @@ function BrandingSection() {
                 <input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" className="sr-only" onChange={onLogo} />
               </label>
               {branding.logoDataUrl && (
-                <Button variant="ghost" onClick={() => { updateSettings((current) => ({ ...current, branding: { ...current.branding, logoDataUrl: null } })); toast.success('Logo removed.') }}>
+                <Button variant="ghost" onClick={() => { void persist((current) => ({ ...current, branding: { ...current.branding, logoDataUrl: null } }), 'Logo removed.') }}>
                   <Trash2 aria-hidden="true" /> Remove
                 </Button>
               )}
@@ -256,7 +279,7 @@ function BrandingSection() {
             <div className="flex flex-wrap gap-3">
               {accents.map((accent) => (
                 <label key={accent.value} className={cn('flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring', branding.accent === accent.value && 'border-primary bg-accent')}>
-                  <input type="radio" name="accent" value={accent.value} className="sr-only" checked={branding.accent === accent.value} onChange={() => { updateSettings((current) => ({ ...current, branding: { ...current.branding, accent: accent.value } })); toast.success(`Accent set to ${accent.label}.`) }} />
+                  <input type="radio" name="accent" value={accent.value} className="sr-only" checked={branding.accent === accent.value} onChange={() => { void persist((current) => ({ ...current, branding: { ...current.branding, accent: accent.value } }), `Accent set to ${accent.label}.`) }} />
                   <span className="size-5 rounded-full border" style={{ background: accent.swatch }} aria-hidden="true" />
                   {accent.label}
                 </label>
@@ -275,7 +298,7 @@ function BrandingSection() {
       <Card>
         <CardHeader title="Tagline" />
         <CardContent>
-          <form onSubmit={(event) => { event.preventDefault(); updateSettings((current) => ({ ...current, profile: { ...current.profile, tagline } })); toast.success('Tagline saved.') }} className="space-y-4">
+          <form onSubmit={(event) => { event.preventDefault(); void persist((current) => ({ ...current, profile: { ...current.profile, tagline } }), 'Tagline saved.') }} className="space-y-4">
             <Input label="Tagline" value={tagline} onChange={(event) => setTagline(event.target.value)} maxLength={60} />
             <SaveBar isDirty={tagline !== profile.tagline} onReset={() => setTagline(profile.tagline)} />
           </form>
@@ -293,9 +316,10 @@ function RegionalSection() {
   const sample = { amountMinor: 250000, currency: regional.draft.currency }
 
   const apply = () => {
-    updateSettings((current) => ({ ...current, regional: regional.draft }))
-    if (currencyChanged) resetDemoData()
-    toast.success(currencyChanged ? `Regional settings saved. Demo data reset in ${regional.draft.currency}.` : 'Regional settings saved.')
+    const resetSample = currencyChanged && !usesSupabase
+    void persist((current) => ({ ...current, regional: regional.draft }), resetSample ? `Regional settings saved. Demo data reset in ${regional.draft.currency}.` : 'Regional settings saved.').then((saved) => {
+      if (saved && resetSample) resetDemoData()
+    })
   }
 
   return (
@@ -331,7 +355,7 @@ function PaymentsSection() {
   const payments = useDraft('payments')
   const value = payments.draft
   const enabledCount = Object.values(value.enabledMethods).filter(Boolean).length
-  const upiUri = `upi://pay?pa=${encodeURIComponent(value.upiId)}&pn=${encodeURIComponent(value.payeeName)}`
+  const upiUri = upiPayUri({ upiId: value.upiId, payeeName: value.payeeName })
 
   return (
     <form onSubmit={(event) => { event.preventDefault(); if (!enabledCount) return toast.error('Keep at least one payment method on.'); payments.save('Payment settings saved.') }} className="space-y-6">
@@ -359,12 +383,14 @@ function PaymentsSection() {
             <Input label="Account name" value={value.bankAccountName} onChange={(event) => payments.setDraft({ ...value, bankAccountName: event.target.value })} hint="Account and IFSC numbers are not stored in this demo." />
           </div>
           <div className="flex flex-wrap items-center gap-4 rounded-lg border p-4">
-            <div className="grid size-24 place-items-center rounded-lg border-2 border-dashed text-muted-foreground" aria-hidden="true">
-              <QrCode className="size-10" />
-            </div>
+            {value.upiId.trim() ? (
+              <QrCode value={upiUri} label="UPI payment QR preview" className="size-28 rounded-lg border" />
+            ) : (
+              <div className="grid size-28 place-items-center rounded-lg border-2 border-dashed text-center text-xs text-muted-foreground">Add a UPI ID</div>
+            )}
             <div className="min-w-0 flex-1 space-y-1 text-sm">
               <p className="font-medium">Payment QR preview</p>
-              <p className="text-muted-foreground">Placeholder only — not a scannable code. Generating real QR codes is part of the payments integration phase.</p>
+              <p className="text-muted-foreground">A real UPI code. Members see it with the amount filled in. Scan it with your own UPI app to check the payee before members use it.</p>
               <p className="font-mono text-xs break-all text-muted-foreground">{upiUri}</p>
             </div>
           </div>
@@ -378,14 +404,13 @@ function PaymentsSection() {
 function CheckInSection() {
   const { checkIn } = useSettings()
   const set = (patch: Partial<typeof checkIn>, message: string) => {
-    updateSettings((current) => ({ ...current, checkIn: { ...current.checkIn, ...patch } }))
-    toast.success(message)
+    void persist((current) => ({ ...current, checkIn: { ...current.checkIn, ...patch } }), message)
   }
   return (
     <Card>
       <CardHeader title="Check-in" description="Changes apply immediately." />
       <CardContent className="space-y-5">
-        <Switch label="QR check-in (simulated)" description="Shows the QR tab in Attendance. Validation is a demo, not a secure production system." checked={checkIn.qrEnabled} onChange={(checked) => set({ qrEnabled: checked }, checked ? 'QR check-in turned on.' : 'QR check-in turned off.')} />
+        <Switch label={usesSupabase ? 'QR check-in' : 'QR check-in (simulated)'} description={usesSupabase ? 'Members show a one-time code that changes every minute; the front desk scans it. The server checks it, refuses reused or expired codes, and records the visit.' : 'Shows the QR tab in Attendance. In this demo the code is not secure; the real backend uses one-time signed codes.'} checked={checkIn.qrEnabled} onChange={(checked) => set({ qrEnabled: checked }, checked ? 'QR check-in turned on.' : 'QR check-in turned off.')} />
         <Switch label="Require an active membership for QR check-in" description="Desk check-in always requires one." checked={checkIn.requireActiveMembership} onChange={(checked) => set({ requireActiveMembership: checked }, 'Check-in rule updated.')} />
       </CardContent>
     </Card>
@@ -395,6 +420,7 @@ function CheckInSection() {
 function NotificationsSection() {
   const { notifications } = useSettings()
   return (
+    <div className="space-y-6">
     <Card>
       <CardHeader title="Notification channels" description="Changes apply immediately. Turned-off channels are skipped by announcements and automations." />
       <CardContent className="space-y-5">
@@ -405,13 +431,41 @@ function NotificationsSection() {
             description={notificationChannelConnection[channel] === 'not_connected' ? 'Integration not connected. Messages are recorded as “not connected” and nothing is sent.' : 'Simulated in-app messages in this demo.'}
             checked={notifications.enabledChannels[channel]}
             onChange={(checked) => {
-              updateSettings((current) => ({ ...current, notifications: { enabledChannels: { ...current.notifications.enabledChannels, [channel]: checked } } }))
-              toast.success(`${notificationChannelLabels[channel]} ${checked ? 'on' : 'off'}.`)
+              void persist((current) => ({ ...current, notifications: { enabledChannels: { ...current.notifications.enabledChannels, [channel]: checked } } }), `${notificationChannelLabels[channel]} ${checked ? 'on' : 'off'}.`)
             }}
           />
         ))}
       </CardContent>
     </Card>
+    <WhatsAppTemplates />
+    </div>
+  )
+}
+
+function WhatsAppTemplates() {
+  const whatsapp = useDraft('whatsapp')
+  const value = whatsapp.draft
+  const submit = (event: FormEvent) => {
+    event.preventDefault()
+    if (!/^\d{1,4}$/.test(value.countryCode.replace(/^\+/, ''))) return toast.error('Enter a country code of 1 to 4 digits, e.g. 91.')
+    if (isBlank(value.renewalTemplate) || isBlank(value.duesTemplate)) return toast.error('Both messages need some text.')
+    whatsapp.save('WhatsApp messages saved.')
+  }
+  return (
+    <form onSubmit={submit}>
+      <Card>
+        <CardHeader
+          title="WhatsApp click-to-chat"
+          description="The WhatsApp buttons on member profiles and outstanding balances open WhatsApp on your device with this message typed in. You check it and press send; the app sends nothing itself."
+        />
+        <CardContent className="space-y-4">
+          <Input label="Country code for local numbers" className="max-w-40" inputMode="numeric" value={value.countryCode} onChange={(event) => whatsapp.setDraft({ ...value, countryCode: event.target.value })} hint="Added to phone numbers without a + prefix." />
+          <Textarea label="Renewal reminder" rows={3} value={value.renewalTemplate} onChange={(event) => whatsapp.setDraft({ ...value, renewalTemplate: event.target.value })} hint="Placeholders: {name}, {gym}, {plan}, {endDate}" />
+          <Textarea label="Payment due" rows={3} value={value.duesTemplate} onChange={(event) => whatsapp.setDraft({ ...value, duesTemplate: event.target.value })} hint="Placeholders: {name}, {gym}, {plan}, {amount}" />
+        </CardContent>
+      </Card>
+      <SaveBar isDirty={whatsapp.isDirty} onReset={whatsapp.reset} />
+    </form>
   )
 }
 
@@ -419,8 +473,7 @@ function ModulesSection() {
   const { features } = useSettings()
   const group = (portal: 'owner' | 'member') => (Object.keys(featureFlagLabels) as FeatureFlag[]).filter((flag) => featureFlagLabels[flag].portal === portal)
   const toggle = (flag: FeatureFlag, checked: boolean) => {
-    updateSettings((current) => ({ ...current, features: { ...current.features, [flag]: checked } }))
-    toast.success(`${featureFlagLabels[flag].label} ${checked ? 'turned on' : 'turned off'}. Navigation updated.`)
+    void persist((current) => ({ ...current, features: { ...current.features, [flag]: checked } }), `${featureFlagLabels[flag].label} ${checked ? 'turned on' : 'turned off'}. Navigation updated.`)
   }
   const list = (title: string, description: ReactNode, flags: FeatureFlag[]) => (
     <Card>
@@ -437,6 +490,23 @@ function ModulesSection() {
       <Notice>Core modules (dashboard, members, plans, payments, attendance, settings) are always on. Turning a module off hides it from navigation; its address shows a “turned off” page. No data is deleted.</Notice>
       {list('Owner modules', 'Optional tools in this portal.', group('owner'))}
       {list('Member app features', 'What members see in their app.', group('member'))}
+      <Card>
+        <CardHeader title="Outside services" description="Paid services are not connected. Connecting one needs a server function with its own keys; nothing here sends or charges." />
+        <CardContent>
+          <ul className="divide-y">
+            {integrations.map((item) => (
+              <li key={item.kind} className="flex flex-col gap-1 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+                <div className="min-w-0 text-sm">
+                  <p className="font-medium">{item.label}</p>
+                  <p className="text-muted-foreground">{item.note}</p>
+                  <p className="text-xs text-muted-foreground">Ready for: {item.candidates.join(', ')}</p>
+                </div>
+                <StatusBadge tone={item.state === 'simulated' ? 'info' : 'neutral'}>{item.state === 'simulated' ? 'Simulated' : 'Not connected'}</StatusBadge>
+              </li>
+            ))}
+          </ul>
+        </CardContent>
+      </Card>
     </>
   )
 }

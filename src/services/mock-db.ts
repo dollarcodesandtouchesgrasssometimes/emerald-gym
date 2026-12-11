@@ -1,6 +1,7 @@
 import * as fitness from '@/mocks/fitness'
 import * as gym from '@/mocks/gym'
 import { brand } from '@/config/brand'
+import { usesSupabase } from '@/config/data-source'
 import { DEMO_MEMBER_IDS } from '@/mocks/anchor'
 import { minorUnitFactor } from '@/lib/format'
 import { readStorage, removeStorage, writeStorage } from './storage'
@@ -8,6 +9,7 @@ import { getSettings } from '@/store/settings'
 import { createStore } from '@/store/create-store'
 import type { Money } from '@/types/common'
 import type { ProgressPhoto } from '@/types/fitness'
+import type { MemberNotification, MemberPreferences } from '@/types/gym'
 
 /**
  * The in-memory "database" behind every service while there is no backend.
@@ -74,11 +76,30 @@ function createSeed() {
     templateAssignments: fitness.templateAssignments,
     /** Member inbox: ids of notifications each member has read. */
     inboxReads: {} as Record<string, string[]>,
+    /** Messages sent by automations (real backend; the demo previews them only). */
+    memberNotifications: [] as MemberNotification[],
+    /** Notification preferences by member id. */
+    memberPreferences: {} as Record<string, MemberPreferences>,
+    /** Members who have a sign-in account (real backend only). */
+    linkedMemberIds: [] as string[],
   })
   return relabelCurrency(seed, getSettings().regional.currency)
 }
 
 export type MockDatabase = ReturnType<typeof createSeed>
+
+/** With the real backend, data starts empty and is loaded after sign-in (services/remote). */
+function createEmpty(): MockDatabase {
+  const empty = Object.fromEntries(Object.keys(createSeedShape).map((key) => [key, []])) as unknown as MockDatabase
+  return { ...empty, inboxReads: {}, memberPreferences: {} }
+}
+const createSeedShape: Record<keyof MockDatabase, true> = {
+  members: true, membershipPlans: true, memberships: true, payments: true, attendance: true, trainers: true, expenses: true,
+  announcements: true, automationRules: true, deliveries: true, exercises: true, workoutRoutines: true, workoutSessions: true,
+  foods: true, nutritionTargets: true, nutritionLog: true, waterLog: true, savedMeals: true, plannedMeals: true, fitnessProfiles: true,
+  bodyMeasurements: true, assistantConversations: true, progressPhotos: true, workoutTemplates: true, nutritionTemplates: true,
+  templateAssignments: true, inboxReads: true, linkedMemberIds: true, memberNotifications: true, memberPreferences: true,
+}
 
 /** Read the current data. Treat it as read-only; change data only through `mutate`. */
 export function db(): MockDatabase {
@@ -92,12 +113,29 @@ export function db(): MockDatabase {
 export function mutate<T>(change: (draft: MockDatabase) => T): T {
   const draft = structuredClone(store.get().data)
   const result = change(draft)
-  store.set({ data: draft, version: store.get().version + 1 })
+  if (!dryRunning) store.set({ data: draft, version: store.get().version + 1 })
   return result
+}
+
+let dryRunning = false
+/** Runs a service's checks and changes on a throwaway copy (used before a database function call). */
+export function dryRun<T>(action: () => T): T {
+  dryRunning = true
+  try {
+    return action()
+  } finally {
+    dryRunning = false
+  }
+}
+
+/** Replaces all data (the real backend after loading, or undoing a refused save). */
+export function replaceData(data: MockDatabase): void {
+  store.set({ data, version: store.get().version + 1 })
 }
 
 /** Restore the original sample data (in the current business currency). */
 export function resetDemoData(): void {
+  if (usesSupabase) return
   clearDemoFitness()
   store.set({ data: createSeed(), version: store.get().version + 1 })
 }
@@ -161,8 +199,8 @@ function clearDemoFitness() {
 }
 
 // Created after the persistence helpers above, because creating it reads saved demo data.
-const store = createStore<{ data: MockDatabase; version: number }>(() => ({ data: restoreDemoFitness(createSeed()), version: 0 }))
-store.subscribe(scheduleDemoFitnessSave)
+const store = createStore<{ data: MockDatabase; version: number }>(() => ({ data: usesSupabase ? createEmpty() : restoreDemoFitness(createSeed()), version: 0 }))
+if (!usesSupabase) store.subscribe(scheduleDemoFitnessSave)
 
 /** Restores the sample fitness records of one demo member (the member's "reset my data" button). */
 export function resetMemberFitnessData(memberId: string): void {
@@ -183,5 +221,7 @@ export function useDataVersion(): number {
 
 /** Short random id with a readable prefix, e.g. newId('pay') -> 'pay-k3j9x2ab'. */
 export function newId(prefix: string): string {
+  // The database uses UUID keys; the demo keeps short readable ids.
+  if (usesSupabase) return crypto.randomUUID()
   return `${prefix}-${crypto.randomUUID().slice(0, 8)}`
 }

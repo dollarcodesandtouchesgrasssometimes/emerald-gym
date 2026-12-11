@@ -2,3 +2,4 @@
 export { ChannelStatusBadge } from './ChannelStatusBadge'
 export { DeliveryLog } from './DeliveryLog'
 export { deliveryStatusLabels } from './labels'
+export { WhatsAppButton } from './WhatsAppButton'

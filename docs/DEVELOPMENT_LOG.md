@@ -4,6 +4,144 @@ Technical decisions and changes, newest first. Each entry says what changed and 
 
 ---
 
+## 2026-12-12 — Day 4: automations, secure QR check-in, owner tools
+
+Summary and test results: `docs/DAY_4_REPORT.md`.
+
+- **Privacy fix:** owner notes moved from `members` to staff-only `member_notes`, because
+  row-level security works per row, not per column: members could read their own record's notes.
+- **Starter library:** `scripts/generate-seed.mjs` now also writes `supabase/starter-library.sql`
+  (exercises and foods only). The seed skips them if already present.
+- **Automations run in the database** (`private.run_automations`) so they work without the app
+  open, with a unique de-duplication key per message. Enum additions are a separate migration
+  (19) because Postgres cannot use a new enum value in the transaction that adds it.
+- **QR check-in:** short-lived random codes, stored as SHA-256 hashes, single use, checked by a
+  staff-only function. Chose random server-issued codes over signed tokens so nothing secret is
+  needed in the browser and replay protection is a simple `used_at` check.
+- **Dependency added: `uqr`** (MIT, zero dependencies) to draw real QR codes as SVG. Writing a
+  QR encoder by hand would be several hundred lines of error-prone code.
+- **WhatsApp click-to-chat** uses `wa.me` links: free, no account, nothing sent by the app.
+- **`services/integrations.ts`** documents the server-side rules for future paid providers;
+  everything reports `not_configured`.
+- Members list gained selection, export selected and bulk archive (`archiveMembers`).
+
+## 2026-12-11 — Day 3: the app runs on Supabase (backend mode)
+
+**What changed**
+
+- **Switch.** `VITE_DATA_SOURCE=supabase` (in `.env.local`) runs the app on the database;
+  without it the demo is unchanged. `src/config/data-source.ts`.
+- **Sign-in.** `services/auth.ts`, `features/auth`, `pages/auth`: email and password sign-in,
+  sign-up for invited members, password reset, sign-out, session restore. Roles come from
+  `profiles` (set only by the database). Portals are guarded; staff and trainers see "No
+  access yet". The demo switcher never shows in backend mode.
+- **Data layer.** `services/remote/`: after sign-in everything the user may see is loaded
+  into the same in-memory shape the services already used, so the 200+ service functions
+  and their validation kept their code. Saves diff that shape and push only what changed;
+  RLS refusals roll back and show a clear error. Money, renewals, check-in and contact
+  changes go through the database functions. **Why:** rewriting every service into
+  queries would have touched every screen; this keeps the interfaces and moves the
+  enforcement into the database, where it belongs.
+- **Migrations 15–16.** Member invitations and account linking (`claim_member_account`),
+  first-owner setup (`private.create_gym_with_owner`, SQL Editor only), atomic workout save
+  (`replace_session_exercises`), `update_my_goal`.
+- **Storage.** Payment proofs and progress photos upload to private buckets and are shown
+  through 10-minute signed URLs.
+- **Settings and feature flags** are saved to `gym_settings` / `gyms`.
+- **Bundle.** `@supabase/supabase-js` is loaded on demand (separate chunk), so the demo
+  build does not download it.
+- **Tests.** `supabase/tests/app-e2e.mjs` runs the app's services against the migrations
+  with RLS (44 checks); `security.mjs` now has 72 checks; 18 new unit tests. PGlite is
+  installed with `--no-save` only when running them (not a project dependency).
+
+**Live project (later the same day).** The owner applied the migrations and ran the signed-in
+owner and member workflow; it passed after two fixes:
+- **Migration 17, explicit table grants.** New Supabase projects no longer grant public
+  tables to signed-in users by default, so every table refused them. **Why explicit:** the
+  schema no longer depends on a platform default that changed. New tables need a `grant`.
+- **Migration 18, payment method defaults.** A gym with empty settings refused UPI and bank
+  transfer in the database while the app offered them. Unset methods now follow the app's
+  defaults.
+Results: `docs/DAY_3_TEST_REPORT.md`.
+
+## 2026-12-11 — Day 3, stage 1: Supabase schema, security rules and dev seed
+
+**What changed**
+
+- **Supabase client.** `src/lib/supabase.ts` is one typed client (`getSupabase()`), set up
+  from `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`.
+  - Missing or malformed settings give a safe message that never includes the values.
+  - Secret and service-role keys are refused.
+  - `.env.example` has placeholders only. `.env.local` stays git-ignored, as it already was.
+  - No page or service imports the client yet, so the bundle size is unchanged.
+- **Migrations.** 14 ordered files in `supabase/migrations` create 38 tables, all with RLS.
+  - Money is `*_minor bigint` plus a `currency_code` domain (ISO 4217).
+  - Ids are UUIDs, with `created_at` / `updated_at` on every table.
+  - Composite foreign keys keep related rows inside one gym, or inside one member's data.
+  - An exclusion constraint stops a member having two membership terms that cover the same day.
+  - Partial unique indexes enforce: one payment under review per membership, one open visit
+    per member, one workout in progress per member, and each planned item logged once.
+- **Business rules as database functions (RPCs).** Each runs as one transaction and checks
+  the caller's role first. They mirror the rules in `services/*`.
+  - Payments: `record_payment`, `submit_manual_payment`, `approve_payment`, `reject_payment`.
+    Receipt numbers come from a counter locked per gym.
+  - Memberships: `request_renewal`, `cancel_renewal`.
+  - Attendance: `check_in_member`.
+  - Workouts and nutrition: `finish_workout_session`, `log_planned_meals`,
+    `apply_nutrition_template`.
+  - Member self-service: `update_my_contact`, `set_fitness_sharing`.
+- **Security.**
+  - Role helpers live in a `private` schema that the API does not expose. They are
+    SECURITY DEFINER, so the policies never recurse.
+  - Profiles can only change `display_name`, enforced by column grants plus a trigger.
+  - Owners and staff have **no** access to members' fitness data, food diary or progress
+    photos.
+  - Trainers can read them only after the member opts in. Only the member can switch this
+    on, and changing trainer switches it off.
+  - Storage buckets are private: `payment-proofs` (member uploads, staff reads) and
+    `progress-photos` (member only).
+  - The anonymous role has no table access and cannot call functions.
+  - An audit log records changes to business tables (not fitness tables).
+- **Development seed.** `scripts/generate-seed.mjs` (`npm run db:seed:generate`) builds
+  `supabase/seed.sql` from `src/mocks`: 5,782 fictional rows.
+  - Mock ids become stable UUIDs, so `supabase/dev/link-test-accounts.sql` can link
+    `@example.test` sign-ins to the seeded owner, trainer and demo members.
+  - The seed refuses to run on a database that already has a gym.
+- **Types.** `src/types/database.ts` holds the database types, generated from the migrated
+  schema. Regenerate them with `supabase gen types` once a project is linked.
+
+**Decisions**
+
+- One Supabase project per client, but `gym_id` stays on every gym-owned row (multi-branch later).
+- The settings stay a jsonb document so `store/settings.ts` can load them unchanged.
+- Sessions are kept in memory for now (`persistSession: false`). CLAUDE.md forbids tokens in
+  localStorage, and Supabase stores them there by default. **This is a decision for the
+  sign-in stage.**
+- **No new dependency.**
+  - `@supabase/supabase-js` was already in `package.json`.
+  - The local database checks used an embedded Postgres (PGlite) installed in a temporary
+    folder outside the project.
+  - Adding PGlite to the project as a dev dependency was not approved in this session.
+    With it, the checks could live in the repo.
+
+**Verification**
+
+- All 14 migrations and the seed applied cleanly to an embedded PostgreSQL 17 (PGlite), with
+  stand-ins for Supabase's `auth` and `storage` schemas.
+- 60 security and workflow checks passed in that database. They covered:
+  - member and gym isolation, and owner versus private fitness data;
+  - attempts to change your own role or gym, and anonymous access;
+  - cross-gym foreign keys;
+  - renewal → proof → approval with a receipt;
+  - duplicate review, double check-in and duplicate meal logging;
+  - finishing a workout, trainer consent, storage folders, archived members, and the
+    link script.
+- These checks are not in the repo. Nothing has been run against a real Supabase project.
+- Lint: pass. TypeScript: pass. Tests: 40/40 (5 new for the config check). Production build:
+  pass, bundle unchanged at 391 kB.
+
+---
+
 ## 2026-12-11 — Day 2 final: fitness gaps, tests, audit, backend blueprint
 
 **What changed**

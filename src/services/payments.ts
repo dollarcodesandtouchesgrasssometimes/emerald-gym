@@ -1,4 +1,5 @@
 import { paymentMethodChannel } from '@/config/business'
+import { usesSupabase } from '@/config/data-source'
 import { membershipBalance, type MembershipBalance } from '@/domain/payments'
 import { isBlank } from '@/domain/validation'
 import { nowIso, today } from '@/lib/clock'
@@ -7,6 +8,7 @@ import type { Id, IsoDate, Money, PaymentMethod } from '@/types/common'
 import type { Member, Membership, MembershipPlan, Payment, PaymentChannel, PaymentStatus } from '@/types/gym'
 import { db, mutate, newId, type MockDatabase } from './mock-db'
 import { perform, respond, ServiceError } from './mock-latency'
+import { callRemote, signedUrls } from './remote/sync'
 import { memberFullName } from './shared'
 
 /**
@@ -66,7 +68,15 @@ export function listPayments({ memberId, status = 'all', channel = 'all', from, 
         row.transactionReference.toLowerCase().includes(query),
     )
     .sort((a, b) => (b.paidAt ?? b.createdAt).localeCompare(a.paidAt ?? a.createdAt))
-  return respond(limit ? rows.slice(0, limit) : rows)
+  const page = limit ? rows.slice(0, limit) : rows
+  return usesSupabase ? withProofImages(page) : respond(page)
+}
+
+/** Real backend: proof screenshots are private files; show them through short-lived signed URLs. */
+export async function withProofImages<T extends { proof: Payment['proof'] }>(rows: T[]): Promise<T[]> {
+  const paths = rows.flatMap((row) => (row.proof?.storagePath ? [row.proof.storagePath] : []))
+  const urls = await signedUrls('payment-proofs', paths)
+  return rows.map((row) => (row.proof?.storagePath ? { ...row, proof: { ...row.proof, imageDataUrl: urls.get(row.proof.storagePath) } } : row))
 }
 
 export function getPaymentCounts(): Promise<Record<PaymentStatus | 'all', number>> {
@@ -164,7 +174,7 @@ export interface RecordPaymentInput {
 }
 
 export function recordPayment(input: RecordPaymentInput, toMinor: (major: number) => number): Promise<Payment> {
-  return perform(() => {
+  const action = () => {
     const data = db()
     const membership = data.memberships.find((item) => item.id === input.membershipId)
     if (!membership) throw new ServiceError('Choose the membership this payment is for.', { membershipId: 'Choose a membership.' })
@@ -181,13 +191,35 @@ export function recordPayment(input: RecordPaymentInput, toMinor: (major: number
       draft.payments.push(payment)
       return payment
     })
-  })
+  }
+  if (usesSupabase) {
+    // The database re-checks the balance, issues the receipt number and writes the review in one transaction.
+    return callRemote(
+      (sb) =>
+        sb.rpc('record_payment', {
+          p_membership_id: input.membershipId,
+          p_amount_minor: toMinor(input.amountMajor),
+          p_method: input.method,
+          p_reference: input.reference.trim(),
+          p_settlement_verified: input.settlementVerified,
+          p_notes: input.notes.trim(),
+        }),
+      action,
+    ).then((row: { id: Id }) => loadedPayment(row.id))
+  }
+  return perform(action)
+}
+
+function loadedPayment(id: Id): Payment {
+  const payment = db().payments.find((item) => item.id === id)
+  if (!payment) throw new ServiceError('Saved, but the payment could not be loaded. Refresh the page.')
+  return payment
 }
 
 // --- Review of submitted proofs ---------------------------------------------------------
 
 export function approvePayment(paymentId: Id, { settlementVerified, note }: { settlementVerified: boolean; note: string }): Promise<Payment> {
-  return perform(() => {
+  const action = () => {
     if (!settlementVerified) {
       throw new ServiceError('Confirm that you checked the money actually reached your account. A screenshot alone is not proof of payment.')
     }
@@ -207,11 +239,17 @@ export function approvePayment(paymentId: Id, { settlementVerified, note }: { se
       payment.review = { decision: 'approved', reviewedAt, settlementVerified: true, reason: note.trim() }
       return payment
     })
-  })
+  }
+  if (usesSupabase) {
+    return callRemote((sb) => sb.rpc('approve_payment', { p_payment_id: paymentId, p_settlement_verified: settlementVerified, p_note: note.trim() }), action).then(
+      (row: { id: Id }) => loadedPayment(row.id),
+    )
+  }
+  return perform(action)
 }
 
 export function rejectPayment(paymentId: Id, reason: string): Promise<Payment> {
-  return perform(() => {
+  const action = () => {
     if (isBlank(reason)) throw new ServiceError('Give a reason so the member knows what to fix.', { reason: 'Enter a reason.' })
     return mutate((draft) => {
       const payment = draft.payments.find((item) => item.id === paymentId)
@@ -221,7 +259,11 @@ export function rejectPayment(paymentId: Id, reason: string): Promise<Payment> {
       payment.review = { decision: 'rejected', reviewedAt: nowIso(), settlementVerified: false, reason: reason.trim() }
       return payment
     })
-  })
+  }
+  if (usesSupabase) {
+    return callRemote((sb) => sb.rpc('reject_payment', { p_payment_id: paymentId, p_reason: reason.trim() }), action).then((row: { id: Id }) => loadedPayment(row.id))
+  }
+  return perform(action)
 }
 
 // --- Gateway simulation -----------------------------------------------------------------
@@ -231,6 +273,8 @@ export function rejectPayment(paymentId: Id, reason: string): Promise<Payment> {
  * chosen by the person testing, so both success and failure flows can be tried.
  */
 export function simulateGatewayPayment(membershipId: Id, method: 'card' | 'wallet', outcome: 'success' | 'failure'): Promise<Payment> {
+  // A real gateway needs a server function and webhook; never fake a settled payment in the real database.
+  if (usesSupabase) return Promise.reject(new ServiceError('Online payment is not connected yet.'))
   return perform(() => {
     const data = db()
     const membership = data.memberships.find((item) => item.id === membershipId)

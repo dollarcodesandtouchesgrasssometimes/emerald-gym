@@ -7,9 +7,11 @@ import { addDays, addMonths, daysBetween, monthKey } from '@/lib/dates'
 import { formatDate, formatMoney } from '@/lib/format'
 import { getSettings } from '@/store/settings'
 import type { Id, IsoDate, IsoDateTime, Money, PaymentMethod } from '@/types/common'
-import type { FitnessGoal, Membership, MembershipPlan, MembershipStatus, Payment } from '@/types/gym'
+import type { FitnessGoal, MemberPreferences, Membership, MembershipPlan, MembershipStatus, Payment } from '@/types/gym'
+import { usesSupabase } from '@/config/data-source'
 import { checkIn } from './attendance'
-import { db, mutate, newId, type MockDatabase } from './mock-db'
+import { callRemote, remoteGymId, uploadPrivateFile } from './remote/sync'
+import { db, dryRun, mutate, newId, type MockDatabase } from './mock-db'
 import { perform, respond, ServiceError } from './mock-latency'
 import { getReceipt, simulateGatewayPayment, type ReceiptData } from './payments'
 import { summarizeMember, type MemberSummary } from './shared'
@@ -185,7 +187,7 @@ function isChangeable(data: MockDatabase, membership: Membership): boolean {
  * The gym sees it as an outstanding balance until it is paid.
  */
 export function requestRenewal(memberId: Id, planId: Id): Promise<Membership> {
-  return perform(() => {
+  const action = () => {
     const data = db()
     requireMember(data, memberId)
     const plan = data.membershipPlans.find((item) => item.id === planId)
@@ -219,12 +221,22 @@ export function requestRenewal(memberId: Id, planId: Id): Promise<Membership> {
       draft.memberships.push(membership)
       return membership
     })
-  })
+  }
+  // Real backend: the request_renewal function books (or switches) the term in one transaction.
+  if (usesSupabase) return callRemote((sb) => sb.rpc('request_renewal', { p_plan_id: planId }), action).then((row: { id: Id }) => loaded(db().memberships, row.id))
+  return perform(action)
+}
+
+/** A row the database just returned, from the freshly loaded data. */
+function loaded<T extends { id: Id }>(rows: T[], id: Id): T {
+  const row = rows.find((item) => item.id === id)
+  if (!row) throw new ServiceError('Saved, but the new record could not be loaded. Refresh the page.')
+  return row
 }
 
 /** Cancels a booked renewal that has not been paid. */
 export function cancelRenewal(memberId: Id, membershipId: Id): Promise<void> {
-  return perform(() => {
+  const action = () => {
     const data = db()
     const membership = ownedMembership(data, memberId, membershipId)
     if (!isChangeable(data, membership)) throw new ServiceError('Only an unpaid renewal that has not started can be cancelled. Contact the front desk for anything else.')
@@ -232,7 +244,9 @@ export function cancelRenewal(memberId: Id, membershipId: Id): Promise<void> {
       draft.memberships = draft.memberships.filter((item) => item.id !== membershipId)
       draft.payments = draft.payments.filter((item) => item.membershipId !== membershipId)
     })
-  })
+  }
+  if (usesSupabase) return callRemote((sb) => sb.rpc('cancel_renewal', { p_membership_id: membershipId }), action).then(() => undefined)
+  return perform(action)
 }
 
 // --- Payments ----------------------------------------------------------------------
@@ -316,7 +330,7 @@ export interface ManualPaymentInput {
  * (under review). It counts as paid only after the owner confirms the money arrived.
  */
 export function submitManualPayment(memberId: Id, input: ManualPaymentInput): Promise<Payment> {
-  return perform(() => {
+  const action = () => {
     const data = db()
     requireMember(data, memberId)
     const membership = ownedMembership(data, memberId, input.membershipId)
@@ -362,11 +376,38 @@ export function submitManualPayment(memberId: Id, input: ManualPaymentInput): Pr
       draft.payments.push(payment)
       return payment
     })
-  })
+  }
+  if (usesSupabase) return submitManualPaymentRemote(memberId, input, action)
+  return perform(action)
+}
+
+/** Real backend: upload the proof to private storage, then let the database record the claim. */
+async function submitManualPaymentRemote(memberId: Id, input: ManualPaymentInput, validate: () => unknown): Promise<Payment> {
+  dryRun(validate)
+  const reference = input.reference.replace(/\s/g, '')
+  let proofPath: string | null = null
+  if (input.proof) {
+    const extension = input.proof.dataUrl.slice('data:image/'.length).split(/[;+]/)[0] || 'jpg'
+    proofPath = `${remoteGymId()}/${memberId}/${crypto.randomUUID()}.${extension}`
+    await uploadPrivateFile('payment-proofs', proofPath, input.proof.dataUrl)
+  }
+  // shortcut: if the database refuses the claim, the uploaded image stays (the app may not
+  // delete proofs, they are evidence); clean up unreferenced proofs with a scheduled job later.
+  const row = await callRemote((sb) =>
+    sb.rpc('submit_manual_payment', {
+      p_membership_id: input.membershipId,
+      p_method: input.method,
+      p_reference: reference,
+      p_proof_path: proofPath,
+      p_proof_file_name: input.proof?.fileName ?? '',
+    }),
+  )
+  return loaded(db().payments, (row as { id: Id }).id)
 }
 
 /** SIMULATED gateway checkout for the member's own membership. Nothing is charged. */
 export async function payWithGatewaySimulation(memberId: Id, membershipId: Id, method: 'card' | 'wallet', outcome: 'success' | 'failure'): Promise<Payment> {
+  if (usesSupabase) throw new ServiceError('Online payment is not connected yet. Pay by UPI or bank transfer, or at the front desk.')
   const data = db()
   requireMember(data, memberId)
   ownedMembership(data, memberId, membershipId)
@@ -462,6 +503,8 @@ export async function getMemberAttendance(memberId: Id, month: string): Promise<
 
 /** SIMULATED self check-in: stands in for scanning the gym's door QR code. */
 export function selfCheckIn(memberId: Id) {
+  // Real QR check-in needs a signed, expiring code verified by a server function (not built yet).
+  if (usesSupabase) return Promise.reject(new ServiceError('Check in at the front desk. App check-in is not available yet.'))
   if (!getSettings().checkIn.qrEnabled) return Promise.reject(new ServiceError('QR check-in is turned off by the gym. Check in at the front desk.'))
   return checkIn(memberId, 'qr')
 }
@@ -494,8 +537,10 @@ function buildInbox(data: MockDatabase, memberId: Id): InboxItem[] {
   const isExpiring = covering ? getMembershipStatus(covering, onDate) === 'expiring' : false
   const items: Omit<InboxItem, 'read'>[] = []
 
+  const prefs = notificationPreferencesOf(data, memberId)
   for (const announcement of data.announcements) {
     if (announcement.status !== 'published' || !announcement.publishedAt) continue
+    if (!prefs.announcements && !announcement.isPinned) continue
     const applies = announcement.audience === 'all' || (announcement.audience === 'active_members' && covering) || (announcement.audience === 'expiring_members' && isExpiring)
     if (!applies || !announcement.channels.includes('in_app')) continue
     items.push({ id: `ann:${announcement.id}`, kind: 'announcement', tone: 'info', title: announcement.title, body: announcement.body, createdAt: announcement.publishedAt, href: null, isPinned: announcement.isPinned })
@@ -517,7 +562,13 @@ function buildInbox(data: MockDatabase, memberId: Id): InboxItem[] {
   if (covering && isExpiring && !terms.some((term) => term.startDate > onDate)) {
     items.push({ id: `expiring:${covering.id}`, kind: 'membership', tone: 'warning', title: 'Membership ending soon', body: `Your membership ends on ${formatDate(covering.endDate)}. Renew to keep training without a break.`, createdAt: `${addDays(covering.endDate, -EXPIRING_WITHIN_DAYS)}T09:00:00+05:30`, href: '/member/membership#renew', isPinned: false })
   }
-  items.push({ id: `welcome:${member.id}`, kind: 'welcome', tone: 'info', title: `Welcome to ${getSettings().profile.displayName}`, body: 'Your membership card, payments and visits are all in this app.', createdAt: `${member.joinedOn}T09:00:00+05:30`, href: '/member/card', isPinned: false })
+  // Messages sent by automations (real backend).
+  const automationTone = { membership_expiry: 'warning', overdue_payment: 'warning', inactive_member: 'info', welcome: 'info', periodic_report: 'info' } as const
+  const sent = data.memberNotifications.filter((item) => item.memberId === memberId)
+  for (const item of sent) {
+    items.push({ id: `notif:${item.id}`, kind: item.kind === 'overdue_payment' ? 'payment' : item.kind === 'welcome' ? 'welcome' : 'membership', tone: automationTone[item.kind], title: item.title, body: item.body, createdAt: item.createdAt, href: item.href, isPinned: false })
+  }
+  if (!sent.some((item) => item.kind === 'welcome')) items.push({ id: `welcome:${member.id}`, kind: 'welcome', tone: 'info', title: `Welcome to ${getSettings().profile.displayName}`, body: 'Your membership card, payments and visits are all in this app.', createdAt: `${member.joinedOn}T09:00:00+05:30`, href: '/member/card', isPinned: false })
   return items
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     .map((item) => ({ ...item, read: (data.inboxReads[memberId] ?? []).includes(item.id) || localDateOf(item.createdAt) < addDays(onDate, -INBOX_SEEN_DAYS) }))
@@ -538,6 +589,29 @@ export function markInboxRead(memberId: Id, ids: string[] | 'all'): Promise<void
   }, 60)
 }
 
+// --- Notification preferences ---------------------------------------------------------
+
+const DEFAULT_PREFERENCES: MemberPreferences = { membershipReminders: true, activityReminders: true, announcements: true }
+
+function notificationPreferencesOf(data: MockDatabase, memberId: Id): MemberPreferences {
+  return { ...DEFAULT_PREFERENCES, ...data.memberPreferences[memberId] }
+}
+
+export function getNotificationPreferences(memberId: Id): Promise<MemberPreferences> {
+  return respond(notificationPreferencesOf(db(), memberId), 60)
+}
+
+/** In-app reminders the automations send. Payment receipts and pinned notices always show. */
+export function saveNotificationPreferences(memberId: Id, preferences: MemberPreferences): Promise<MemberPreferences> {
+  return perform(() => {
+    requireMember(db(), memberId)
+    return mutate((draft) => {
+      draft.memberPreferences = { ...draft.memberPreferences, [memberId]: { ...preferences } }
+      return draft.memberPreferences[memberId]
+    })
+  }, 60)
+}
+
 // --- Profile -----------------------------------------------------------------------
 
 export interface MemberContactInput {
@@ -550,7 +624,7 @@ export interface MemberContactInput {
 
 /** Members can update how to reach them and their goal. Name and date of birth change at the desk. */
 export function updateMemberContact(memberId: Id, input: MemberContactInput): Promise<void> {
-  return perform(() => {
+  const action = () => {
     const data = db()
     requireMember(data, memberId)
     const check = createErrors()
@@ -569,5 +643,24 @@ export function updateMemberContact(memberId: Id, input: MemberContactInput): Pr
       member.emergencyContact = { name: input.emergencyName.trim(), phone: input.emergencyPhone.trim() }
       member.goal = input.goal
     })
-  })
+  }
+  if (usesSupabase) {
+    // Members cannot write their own member row; these functions change only the allowed fields.
+    return callRemote(async (sb) => {
+      const contact = await sb.rpc('update_my_contact', {
+        p_email: input.email.trim().toLowerCase(),
+        p_phone: input.phone.trim(),
+        p_emergency_name: input.emergencyName.trim(),
+        p_emergency_phone: input.emergencyPhone.trim(),
+      })
+      return contact.error ? contact : sb.rpc('update_my_goal', { p_goal: input.goal })
+    }, action).then(() => undefined)
+  }
+  return perform(action)
+}
+
+/** Real backend: the member's consent for their assigned trainer to read their fitness logs. */
+export function setFitnessSharing(share: boolean): Promise<boolean> {
+  if (!usesSupabase) return Promise.reject(new ServiceError('Trainer sharing is part of the real backend.'))
+  return callRemote((sb) => sb.rpc('set_fitness_sharing', { p_share: share })).then(() => share)
 }

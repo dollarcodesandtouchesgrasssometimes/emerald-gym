@@ -153,7 +153,8 @@ Use `useTheme()` from `@/features/theme` to read or change it.
     demo bar to that member and see it as Paid.
 
 See `docs/DAY_2_TEST_REPORT.md` for what has been tested and `docs/BACKEND_REQUIREMENTS.md`
-for the Supabase plan.
+for the Supabase plan, and [`supabase/README.md`](supabase/README.md) for the
+migrations and how to apply them to a Supabase project.
 
 ## Deployment
 

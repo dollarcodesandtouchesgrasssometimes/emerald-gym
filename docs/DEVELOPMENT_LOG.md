@@ -4,6 +4,17 @@ Technical decisions and changes, newest first. Each entry says what changed and 
 
 ---
 
+## 2026-12-12 — Day 5: production deployment preparation
+
+Details: `docs/DAY_5_REPORT.md`, guide: `docs/DEPLOYMENT.md`.
+
+- The production build now fails fast on Cloudflare when `VITE_DATA_SOURCE` is missing, and on
+  a bad or secret Supabase key. Why: a missing variable would otherwise silently ship the demo.
+- `dist/_headers` is generated at build time, so the CSP hash of the inline theme script and
+  the Supabase origin always match the build (a hand-written file would drift when the brand changes).
+- The Supabase config check moved to `lib/supabase-config.ts` (no imports) so `vite.config.ts`
+  can run it, following the same rule as `config/brand.ts`.
+
 ## 2026-12-12 — Day 4: automations, secure QR check-in, owner tools
 
 Summary and test results: `docs/DAY_4_REPORT.md`.

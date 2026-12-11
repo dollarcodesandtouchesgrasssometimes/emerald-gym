@@ -158,5 +158,7 @@ migrations and how to apply them to a Supabase project.
 
 ## Deployment
 
-Not set up yet (Cloudflare Pages planned). `npm run build` produces static files in
-`dist/`. Cloudflare Pages serves single-page apps correctly when no `404.html` exists.
+Cloudflare Pages + Supabase: see [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) for build
+settings, environment variables, Supabase auth settings, rollback and backups. `npm run build`
+writes `dist/` including `dist/_headers` (security headers). On Cloudflare the build refuses to
+run without `VITE_DATA_SOURCE`, and refuses a secret Supabase key.

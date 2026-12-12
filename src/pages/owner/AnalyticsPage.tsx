@@ -8,10 +8,9 @@ import { useAsync } from '@/hooks/useAsync'
 import { downloadText, toCsv } from '@/lib/csv'
 import { formatDate, formatDatePart, formatMoney, formatNumber, formatPercent, minorUnitFactor } from '@/lib/format'
 import { getAnalytics, type AnalyticsReport, type MonthPoint } from '@/services/analytics'
-import { expenseCategoryLabels } from '@/services/expenses'
 import type { Money } from '@/types/common'
 
-/** Revenue, expenses, estimated profit, growth, renewals, retention and attendance. */
+/** Revenue (confirmed payments), growth, renewals, retention and attendance. Expenses and profit are not part of FORMA. */
 export function AnalyticsPage() {
   const [range, setRange] = useState<DateRange>(() => dateRangePresets()[3].range)
   const invalid = range.from > range.to
@@ -21,7 +20,7 @@ export function AnalyticsPage() {
     <>
       <PageHeader
         title="Analytics"
-        description="Calculated from your payments, expenses, memberships and check-ins."
+        description="Calculated from your payments, memberships and check-ins."
         actions={
           report.status === 'success' && (
             <Button variant="secondary" onClick={() => exportReport(report.data)}>
@@ -45,8 +44,8 @@ export function AnalyticsPage() {
 function exportReport(data: AnalyticsReport) {
   const major = (amountMinor: number) => amountMinor / minorUnitFactor(data.currency)
   const csv = toCsv(
-    ['month', `revenue_${data.currency}`, `expenses_${data.currency}`, `estimated_profit_${data.currency}`, 'new_members', 'renewals', 'active_at_month_end', 'check_ins'],
-    data.months.map((month) => [month.month, major(month.revenue), major(month.expenses), major(month.profit), month.newMembers, month.renewals, month.activeAtEnd, month.visits]),
+    ['month', `revenue_${data.currency}`, 'new_members', 'renewals', 'active_at_month_end', 'check_ins'],
+    data.months.map((month) => [month.month, major(month.revenue), month.newMembers, month.renewals, month.activeAtEnd, month.visits]),
   )
   downloadText(`analytics-${data.from}-to-${data.to}.csv`, csv)
   toast.success('Report exported to CSV.')
@@ -71,7 +70,6 @@ function Report({ data }: { data: AnalyticsReport }) {
   const compact = (amountMinor: number) => formatMoney(money(amountMinor), { compact: true })
   const monthLabel = (month: MonthPoint) => formatDatePart(`${month.month}-01`, 'month')
   const totalByPlan = data.revenueByPlan.reduce((sum, item) => sum + item.amount, 0)
-  const totalExpenses = data.expensesByCategory.reduce((sum, item) => sum + item.amount, 0)
 
   return (
     <div className="space-y-6">
@@ -80,28 +78,26 @@ function Report({ data }: { data: AnalyticsReport }) {
       </p>
       <section aria-label="Summary" className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <StatCard label="Revenue" value={formatMoney(data.revenue)} hint={<Delta current={data.revenue.amountMinor} previous={data.previous.revenue.amountMinor} />} />
-        <StatCard label="Expenses" value={formatMoney(data.expenses)} hint={<Delta current={data.expenses.amountMinor} previous={data.previous.expenses.amountMinor} invert />} />
-        <StatCard label="Estimated profit" value={formatMoney(data.profit)} hint={<Delta current={data.profit.amountMinor} previous={data.previous.profit.amountMinor} />} className={data.profit.amountMinor < 0 ? 'border-danger/40' : undefined} />
-        <StatCard label="Profit margin" value={data.revenue.amountMinor ? formatPercent(data.profit.amountMinor / data.revenue.amountMinor) : '—'} hint={`Outstanding dues ${formatMoney(data.outstanding, { compact: true })}`} />
+        <StatCard label="Outstanding dues" value={formatMoney(data.outstanding, { compact: true })} hint="Unpaid balances today" />
         <StatCard label="New members" value={formatNumber(data.newMembers)} hint={<Delta current={data.newMembers} previous={data.previous.newMembers} />} />
         <StatCard label="Renewal rate" value={data.renewalRate === null ? '—' : formatPercent(data.renewalRate)} hint={`${data.renewedTerms} of ${data.endedTerms} ended terms renewed`} />
         <StatCard label="Retention" value={data.retention.rate === null ? '—' : formatPercent(data.retention.rate)} hint={`${data.retention.retained} of ${data.retention.startActive} active at start still active`} />
-        <StatCard label="Check-ins" value={formatNumber(data.visits)} hint={`${formatNumber(data.averageVisitsPerDay, { maximumFractionDigits: 1 })} per day`} />
+        <StatCard label="Check-ins" value={formatNumber(data.visits)} hint={`${formatNumber(data.averageVisitsPerDay, { maximumFractionDigits: 1 })} per day`} className="col-span-2 lg:col-span-1" />
       </section>
 
       <Notice>
-        Revenue counts confirmed payments on the day they were confirmed. Estimated profit is revenue minus recorded expenses, before tax and depreciation.
+        Revenue counts confirmed payments on the day they were confirmed. It is money received, not profit.
       </Notice>
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
-          <CardHeader title="Revenue vs expenses" />
+          <CardHeader title="Revenue by month" />
           <CardContent>
             <BarChart
               dense={data.months.length > 8}
-              summary="Revenue and expenses by month"
-              data={data.months.map((month) => ({ label: monthLabel(month), values: { revenue: month.revenue, expenses: month.expenses } }))}
-              series={[{ key: 'revenue', label: 'Revenue', colorClass: 'bg-chart-1' }, { key: 'expenses', label: 'Expenses', colorClass: 'bg-chart-4' }]}
+              summary="Revenue by month"
+              data={data.months.map((month) => ({ label: monthLabel(month), values: { revenue: month.revenue } }))}
+              series={[{ key: 'revenue', label: 'Revenue', colorClass: 'bg-chart-1' }]}
               formatValue={compact}
             />
           </CardContent>
@@ -138,10 +134,9 @@ function Report({ data }: { data: AnalyticsReport }) {
         </Card>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid gap-6 lg:grid-cols-2">
         <Breakdown title="Revenue by plan" total={totalByPlan} items={data.revenueByPlan.map((item) => ({ label: item.label, amount: item.amount }))} format={(value) => formatMoney(money(value))} />
         <Breakdown title="Revenue by method" total={totalByPlan} items={data.revenueByMethod.map((item) => ({ label: paymentMethodLabels[item.method], amount: item.amount }))} format={(value) => formatMoney(money(value))} />
-        <Breakdown title="Expenses by category" total={totalExpenses} items={data.expensesByCategory.map((item) => ({ label: expenseCategoryLabels[item.category], amount: item.amount }))} format={(value) => formatMoney(money(value))} />
       </div>
 
       <Card>
@@ -154,8 +149,6 @@ function Report({ data }: { data: AnalyticsReport }) {
             columns={[
               { key: 'month', header: 'Month', cell: (month) => <span className="font-medium">{formatDatePart(`${month.month}-01`, 'month')} {month.month.slice(0, 4)}</span> },
               { key: 'revenue', header: 'Revenue', align: 'right', cell: (month) => formatMoney(money(month.revenue)) },
-              { key: 'expenses', header: 'Expenses', align: 'right', hideBelow: 'sm', cell: (month) => formatMoney(money(month.expenses)) },
-              { key: 'profit', header: 'Est. profit', align: 'right', cell: (month) => <span className={month.profit < 0 ? 'text-danger' : undefined}>{formatMoney(money(month.profit))}</span> },
               { key: 'new', header: 'New', align: 'right', hideBelow: 'md', cell: (month) => formatNumber(month.newMembers) },
               { key: 'renewals', header: 'Renewals', align: 'right', hideBelow: 'md', cell: (month) => formatNumber(month.renewals) },
               { key: 'active', header: 'Active', align: 'right', hideBelow: 'lg', cell: (month) => formatNumber(month.activeAtEnd) },

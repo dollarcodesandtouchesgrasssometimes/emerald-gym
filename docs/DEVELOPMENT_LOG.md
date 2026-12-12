@@ -4,6 +4,50 @@ Technical decisions and changes, newest first. Each entry says what changed and 
 
 ---
 
+## 2026-12-12 — Mobile and PWA optimization (branch `forma-redesign`, not deployed)
+
+Details and real test results: `docs/MOBILE_OPTIMIZATION.md`. No new dependencies.
+
+- Viewport adds `interactive-widget=resizes-content`; pinch zoom stays allowed. `touch-action:
+  manipulation` on controls removes double-tap zoom; touch devices get 16px fields (no iOS focus zoom).
+- Headers, main padding, tab bar, toasts and update prompt account for safe-area insets.
+- Tab bar fits 320px; touch screens get 44px buttons, tabs and toggles via `pointer-coarse:`.
+- `Dialog` and right `Drawer` become bottom sheets under 640px; the page behind a modal does not scroll.
+- The update prompt waits while a workout, routine edit or payment screen is open.
+- Audit: 28 screens at 9 sizes in both themes, no overflow or hidden content.
+
+---
+
+## 2026-12-12 — FORMA redesign (branch `forma-redesign`, not deployed)
+
+Full report: `docs/REDESIGN_REPORT.md`. Checkpoint before the work: tag `pre-forma-redesign`.
+
+- New brand FORMA ("Built for better.") in `config/brand.ts`; `brand.id` is now `forma`, so local
+  keys (theme, demo settings, demo fitness data) start fresh once. Original F monogram in
+  `components/brand/Monogram.tsx`; favicon and PWA icons regenerated from it.
+- Design tokens rewritten (`styles/theme.css`): exact FORMA dark and light palettes, dark by
+  default, new tokens (`elevated`, `highlight`, `deep`, `glass`), radius roles and shadows.
+  Fonts are self-hosted WOFF2 (Satoshi, Manrope, Anton); licences in `docs/ASSET_LICENSES.md`.
+- Brand presets (Emerald, Signature, Performance) replace free accent colours:
+  `config/brand-presets.ts`, applied as `--brand-*` variables by `RootLayout`; a test checks AA
+  contrast for every preset in both themes.
+- Retired from the FORMA product, not deleted: expenses, trainers, automations, AI assistant and
+  the standalone calorie tracker (`RETIRED_FLAGS` in `config/features.ts`). Their routes show a
+  "not available" page, Settings no longer offers them, trainer fields are hidden. The rest timer
+  was removed from workout logging. Daily targets moved into Nutrition (`features/nutrition/TargetsCard`).
+- Migration `20261213000100_forma_retire_automations.sql` (local only, needs approval): removes the
+  pg_cron job and revokes `run_automations_now` from signed-in users. Rules and messages are kept.
+- New: `domain/achievements.ts` (weekly streaks, monthly goals, badges from real visits, workouts
+  and records; tested), `TrendChart`, the `highlight` button variant, `TabBar`, `PhotoBanner`,
+  PR celebration dialog, high-contrast QR view. No new dependencies (Motion for React was not
+  needed; CSS transitions cover the 150–300 ms motion and respect reduced motion).
+- Owner dashboard no longer shows expenses or "estimated profit"; analytics shows revenue as
+  money received only. Fonts are now precached by the service worker; photos are not.
+- Performance: `lib/clock.ts` caches its Intl formatters (one per kind and timezone). Building a
+  formatter per call made the demo owner dashboard take about 7 s; it now takes 0.13 s.
+
+---
+
 ## 2026-12-11 — Installable app (PWA)
 
 Details and test results: `docs/PWA.md`.

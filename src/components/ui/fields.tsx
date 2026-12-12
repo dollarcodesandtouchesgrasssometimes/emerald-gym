@@ -40,7 +40,7 @@ export function FieldShell({ id, label, hint, error, hideLabel, required, childr
   )
 }
 
-const controlClasses = 'w-full rounded-md border bg-background px-3 text-sm placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50'
+const controlClasses = 'w-full rounded-[0.75rem] border bg-background/60 px-3.5 text-sm transition-colors placeholder:text-muted-foreground hover:border-muted-foreground/40 focus-visible:border-primary disabled:cursor-not-allowed disabled:opacity-50'
 
 interface CommonProps {
   label: string
@@ -73,7 +73,7 @@ export function Select({ label, hint, error, hideLabel, options, placeholder, id
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy}
           required={required}
-          className={cn(controlClasses, 'h-10 pr-8', error && 'border-danger', className)}
+          className={cn(controlClasses, 'h-11 pr-8', error && 'border-danger', className)}
           {...props}
         >
           {placeholder !== undefined && <option value="">{placeholder}</option>}

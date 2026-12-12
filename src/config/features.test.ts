@@ -1,14 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { defaultFeatureFlags, isFeatureEnabled } from './features'
+import { defaultFeatureFlags, isFeatureEnabled, RETIRED_FLAGS, switchableFlags } from './features'
 
 describe('feature flags', () => {
-  it('treats modules without a flag as always on', () => {
-    expect(isFeatureEnabled({ ...defaultFeatureFlags }, undefined)).toBe(true)
+  it('keeps retired modules off even when their flag is on', () => {
+    for (const flag of RETIRED_FLAGS) expect(isFeatureEnabled({ ...defaultFeatureFlags, [flag]: true }, flag)).toBe(false)
   })
-
-  it('reads the flag value, so the assistant can be switched off on its own', () => {
-    const flags = { ...defaultFeatureFlags, aiAssistant: false }
-    expect(isFeatureEnabled(flags, 'aiAssistant')).toBe(false)
-    expect(isFeatureEnabled(flags, 'nutrition')).toBe(defaultFeatureFlags.nutrition)
+  it('lets switchable modules follow their flag, and core modules always show', () => {
+    expect(isFeatureEnabled({ ...defaultFeatureFlags, workouts: false }, 'workouts')).toBe(false)
+    expect(isFeatureEnabled(defaultFeatureFlags, 'workouts')).toBe(true)
+    expect(isFeatureEnabled(defaultFeatureFlags, undefined)).toBe(true)
+  })
+  it('never offers a retired module in Settings', () => {
+    expect(switchableFlags.some((flag) => RETIRED_FLAGS.includes(flag))).toBe(false)
   })
 })

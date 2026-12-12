@@ -1,3 +1,4 @@
+import { computeAchievements, type Achievements } from '@/domain/achievements'
 import { completedSetCount, personalRecords, sessionVolume, type PersonalRecord } from '@/domain/workouts'
 import { isBlank } from '@/domain/validation'
 import { localDateOf, nowIso, today } from '@/lib/clock'
@@ -603,4 +604,21 @@ export async function getFitnessOverview(memberId: Id): Promise<FitnessOverview>
     nutritionDaysLogged: new Set(data.nutritionLog.filter((entry) => entry.memberId === memberId && entry.date >= lastWeek && entry.date <= onDate).map((entry) => entry.date)).size,
     personalRecordCount: personalRecords(sessions).size,
   })
+}
+
+// --- Achievements -------------------------------------------------------------------------
+
+/** Streaks, monthly goals and badges from the member's own visits, workouts and records. */
+export async function getAchievements(memberId: Id): Promise<Achievements> {
+  const data = db()
+  requireMember(data, memberId)
+  const sessions = finishedSessions(data, memberId)
+  return respond(
+    computeAchievements({
+      today: today(),
+      visitDates: data.attendance.filter((record) => record.memberId === memberId).map((record) => localDateOf(record.checkInAt)),
+      workoutDates: sessions.map((session) => localDateOf(session.startedAt)),
+      recordCount: personalRecords(sessions).size,
+    }),
+  )
 }

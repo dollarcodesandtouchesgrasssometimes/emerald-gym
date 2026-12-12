@@ -3,17 +3,21 @@ import { brand } from '@/config/brand'
 import type { AppModule } from '@/types/navigation'
 import { ModuleNav } from '../shared/ModuleNav'
 
-/** Persistent left navigation from the tablet breakpoint (768px) up. */
+/**
+ * Persistent grouped navigation from 768px up. Always rendered in the dark palette (the
+ * `dark` class re-scopes the tokens), so the frame stays premium in light mode too.
+ */
 export function OwnerSidebar({ modules }: { modules: AppModule[] }) {
   return (
-    <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r bg-card md:flex lg:w-64 print:hidden">
-      <div className="flex h-16 items-center border-b px-4">
+    <aside className="dark sticky top-0 hidden h-dvh w-64 shrink-0 flex-col bg-background text-foreground md:flex print:hidden">
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(120%_60%_at_0%_0%,color-mix(in_oklab,var(--primary)_10%,transparent),transparent_60%)]" aria-hidden="true" />
+      <div className="relative flex h-20 items-center px-5">
         <BrandMark subtitle="Owner portal" />
       </div>
-      <div className="flex-1 overflow-y-auto p-3">
+      <div className="relative flex-1 overflow-y-auto px-3 pb-4">
         <ModuleNav modules={modules} label="Owner navigation" />
       </div>
-      <p className="border-t px-4 py-3 text-xs text-muted-foreground">by {brand.publisher}</p>
+      <p className="relative px-5 py-4 text-[0.7rem] text-muted-foreground">Powered by {brand.publisher}</p>
     </aside>
   )
 }

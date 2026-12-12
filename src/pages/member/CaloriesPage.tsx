@@ -1,19 +1,19 @@
-import { Calculator, Info, UserRoundCheck } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
+import { Calculator, Info } from 'lucide-react'
+import { useState } from 'react'
 import { AsyncView, BarChart, Button, Card, CardContent, CardHeader, Input, Notice, Select, Skeleton } from '@/components/ui'
 import { activityLevels, calorieGoals, dietLabels, estimateEnergy, type BmrSex, type CalorieGoal } from '@/domain/nutrition'
 import { useCurrentMemberId } from '@/features/demo-portal'
 import { DateStepper, MemberPageHeader } from '@/features/member-app'
-import { grams, kcal } from '@/features/nutrition'
+import { grams, kcal, TargetsCard } from '@/features/nutrition'
 import { useAction } from '@/hooks/useAction'
 import { useAsync } from '@/hooks/useAsync'
 import { today } from '@/lib/clock'
 import { addDays } from '@/lib/dates'
 import { formatDate, formatDatePart, formatNumber } from '@/lib/format'
 import { formatLitres, fromDisplayLength, fromDisplayWeight, round1, toDisplayLength, toDisplayWeight } from '@/lib/units'
-import { getNutritionSettings, getNutritionWeek, saveNutritionTargets, updateFitnessProfile, useTrainerTargets, type NutritionSettings, type NutritionWeek } from '@/services/nutrition'
+import { getNutritionSettings, getNutritionWeek, saveNutritionTargets, updateFitnessProfile, type NutritionSettings, type NutritionWeek } from '@/services/nutrition'
 import { updateMemberPreferences, useMemberPreferences } from '@/store/member-preferences'
-import type { ActivityLevel, DietType, NutritionTargets } from '@/types/fitness'
+import type { ActivityLevel, DietType } from '@/types/fitness'
 
 /** Weekly calorie summary, the member's own targets, and an estimate calculator. */
 export function CaloriesPage() {
@@ -109,61 +109,6 @@ function Average({ label, value, target }: { label: string; value: string; targe
   )
 }
 
-const sourceLabels: Record<NutritionTargets['source'], string> = { member: 'Set by you', trainer: 'From your trainer’s plan', calculator: 'From the estimate calculator' }
-
-function TargetsCard({ settings, memberId }: { settings: NutritionSettings; memberId: string }) {
-  const { targets, trainerPlan } = settings
-  const [form, setForm] = useState({ calories: String(targets.calories), proteinGrams: String(targets.proteinGrams), carbsGrams: String(targets.carbsGrams), fatGrams: String(targets.fatGrams), waterMillilitres: String(targets.waterMillilitres) })
-  const save = useAction(saveNutritionTargets, { success: 'Targets saved.' })
-  const fromTrainer = useAction(useTrainerTargets, { success: 'Trainer targets applied.' })
-  const errors = save.fieldErrors
-  const set = (patch: Partial<typeof form>) => setForm((current) => ({ ...current, ...patch }))
-  const macroKcal = Number(form.proteinGrams) * 4 + Number(form.carbsGrams) * 4 + Number(form.fatGrams) * 9
-
-  const onSubmit = (event: FormEvent) => {
-    event.preventDefault()
-    void save.run(memberId, { calories: Number(form.calories), proteinGrams: Number(form.proteinGrams), carbsGrams: Number(form.carbsGrams), fatGrams: Number(form.fatGrams), waterMillilitres: Number(form.waterMillilitres), source: 'member' })
-  }
-
-  return (
-    <Card id="targets">
-      <CardHeader title="My daily targets" description={targets.isDefault ? 'Not set yet. These are general starting values.' : sourceLabels[targets.source]} />
-      <CardContent className="space-y-4 pt-4">
-        {trainerPlan && (
-          <div className="rounded-xl border border-primary/30 bg-primary/5 p-3 text-sm">
-            <p className="flex items-center gap-1.5 font-semibold">
-              <UserRoundCheck className="size-4 text-primary" aria-hidden="true" /> {trainerPlan.name}
-            </p>
-            <p className="mt-1 text-muted-foreground">
-              {trainerPlan.trainerName ? `From ${trainerPlan.trainerName}: ` : ''}
-              {kcal(trainerPlan.calories)} · {grams(trainerPlan.proteinGrams)} protein · {grams(trainerPlan.carbsGrams)} carbs · {grams(trainerPlan.fatGrams)} fat
-            </p>
-            {trainerPlan.description && <p className="mt-1 text-muted-foreground">{trainerPlan.description}</p>}
-            <Button size="sm" variant="secondary" className="mt-2" disabled={fromTrainer.isBusy} onClick={() => fromTrainer.run(memberId)}>
-              Use these targets
-            </Button>
-          </div>
-        )}
-        <form onSubmit={onSubmit} noValidate className="grid gap-3 sm:grid-cols-2">
-          <div className="sm:col-span-2">
-            <Input label="Calories (kcal)" type="number" inputMode="numeric" value={form.calories} onChange={(event) => set({ calories: event.target.value })} error={errors.calories} hint={`Macros below add up to about ${formatNumber(Math.round(macroKcal))} kcal.`} />
-          </div>
-          <Input label="Protein (g)" type="number" inputMode="numeric" value={form.proteinGrams} onChange={(event) => set({ proteinGrams: event.target.value })} error={errors.proteinGrams} />
-          <Input label="Carbohydrate (g)" type="number" inputMode="numeric" value={form.carbsGrams} onChange={(event) => set({ carbsGrams: event.target.value })} error={errors.carbsGrams} />
-          <Input label="Fat (g)" type="number" inputMode="numeric" value={form.fatGrams} onChange={(event) => set({ fatGrams: event.target.value })} error={errors.fatGrams} />
-          <Input label="Water (ml)" type="number" inputMode="numeric" step={250} value={form.waterMillilitres} onChange={(event) => set({ waterMillilitres: event.target.value })} error={errors.waterMillilitres} />
-          <div className="sm:col-span-2">
-            <Button type="submit" className="w-full sm:w-auto" disabled={save.isBusy}>
-              {save.isBusy ? 'Saving…' : 'Save targets'}
-            </Button>
-          </div>
-        </form>
-        <p className="text-xs text-muted-foreground">Targets are your own choice. Targets under 1,200 kcal are not accepted here: if you need one, work with a doctor or registered dietitian.</p>
-      </CardContent>
-    </Card>
-  )
-}
-
 function bmrSex(gender: NutritionSettings['body']['gender']): BmrSex {
   return gender === 'male' || gender === 'female' ? gender : 'unspecified'
 }
@@ -249,7 +194,7 @@ function Figure({ label, value, hint, highlight = false }: { label: string; valu
   return (
     <div className={highlight ? 'rounded-xl bg-primary/10 p-2' : 'rounded-xl bg-muted/50 p-2'}>
       <dt className="text-xs font-semibold">{label}</dt>
-      <dd className="text-lg font-black tabular-nums">{formatNumber(value)}</dd>
+      <dd className="text-lg font-display font-bold tabular-nums">{formatNumber(value)}</dd>
       <dd className="text-[11px] leading-tight text-muted-foreground">kcal · {hint}</dd>
     </div>
   )

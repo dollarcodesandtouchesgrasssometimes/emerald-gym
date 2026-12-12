@@ -16,10 +16,10 @@ interface EmptyStateProps {
 export function EmptyState({ title, description, icon: Icon = Inbox, action, className }: EmptyStateProps) {
   return (
     <div className={cn('flex flex-col items-center justify-center px-6 py-12 text-center', className)}>
-      <span className="grid size-12 place-items-center rounded-full bg-muted text-muted-foreground">
+      <span className="grid size-14 place-items-center rounded-[1.1rem] border border-border/70 bg-elevated text-primary">
         <Icon className="size-6" aria-hidden="true" />
       </span>
-      <h3 className="mt-4 font-semibold">{title}</h3>
+      <h3 className="mt-4 font-display text-lg font-semibold">{title}</h3>
       {description && <p className="mt-1 max-w-sm text-sm text-muted-foreground">{description}</p>}
       {action && <div className="mt-5">{action}</div>}
     </div>
@@ -43,7 +43,7 @@ export function LoadingState({ label = 'Loading…', className }: LoadingStatePr
 
 /** Grey placeholder block shaped like the content that is loading. */
 export function Skeleton({ className }: { className?: string }) {
-  return <div aria-hidden="true" className={cn('rounded-md bg-muted motion-safe:animate-pulse', className)} />
+  return <div aria-hidden="true" className={cn('rounded-[0.9rem] bg-muted/70 motion-safe:animate-pulse', className)} />
 }
 
 interface ErrorStateProps {

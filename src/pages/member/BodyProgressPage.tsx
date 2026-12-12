@@ -165,7 +165,7 @@ function UnitToggle({ options, value, onChange, label }: { options: string[]; va
   return (
     <div role="radiogroup" aria-label={label} className="inline-flex rounded-lg bg-muted p-0.5">
       {options.map((option) => (
-        <button key={option} type="button" role="radio" aria-checked={value === option} onClick={() => onChange(option)} className={cn('min-h-8 rounded-md px-3 text-xs font-semibold', value === option ? 'bg-background shadow-sm' : 'text-muted-foreground')}>
+        <button key={option} type="button" role="radio" aria-checked={value === option} onClick={() => onChange(option)} className={cn('min-h-8 rounded-md px-3 text-xs font-semibold pointer-coarse:min-h-11 pointer-coarse:min-w-11', value === option ? 'bg-background shadow-sm' : 'text-muted-foreground')}>
           {option}
         </button>
       ))}

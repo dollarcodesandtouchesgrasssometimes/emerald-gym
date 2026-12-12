@@ -209,3 +209,77 @@ export function ProgressBar({ value, max, label, colorClass = 'bg-primary' }: Pr
     </div>
   )
 }
+
+interface TrendChartProps {
+  points: { label: string; value: number }[]
+  formatValue: (value: number) => string
+  summary: string
+  className?: string
+}
+
+/**
+ * Large area trend with a soft glow, light grid and the latest value marked. Starts at zero
+ * so changes are not exaggerated. The chart wipes in once (motion-safe only).
+ */
+export function TrendChart({ points, formatValue, summary, className }: TrendChartProps) {
+  const max = Math.max(1, ...points.map((point) => point.value)) * 1.15
+  const coordinates = points.map((point, index) => ({ x: points.length === 1 ? 50 : (index / (points.length - 1)) * 100, y: 100 - (point.value / max) * 100 }))
+  // Smooth curve through the points (monotone-ish cubic with horizontal tangents).
+  const line = coordinates.map(({ x, y }, index) => {
+    if (index === 0) return `M${x},${y}`
+    const previous = coordinates[index - 1]!
+    const mid = (previous.x + x) / 2
+    return `C${mid},${previous.y} ${mid},${y} ${x},${y}`
+  }).join(' ')
+  const last = coordinates[coordinates.length - 1]
+  const lastPoint = points[points.length - 1]
+
+  return (
+    <figure className={className}>
+      <div role="img" aria-label={summary} className="relative h-56 sm:h-64">
+        <div className="absolute inset-0 flex flex-col justify-between" aria-hidden="true">
+          {[0, 1, 2, 3].map((line) => (
+            <span key={line} className="border-t border-dashed border-border/70" />
+          ))}
+        </div>
+        <span className="absolute top-0 left-0 -translate-y-1/2 bg-card pr-2 text-[0.68rem] text-muted-foreground tabular-nums" aria-hidden="true">
+          {formatValue(max)}
+        </span>
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 size-full overflow-visible text-chart-1 motion-safe:animate-reveal" aria-hidden="true">
+          <defs>
+            <linearGradient id="trend-fill" x1="0" x2="0" y1="0" y2="1">
+              <stop offset="0%" stopColor="currentColor" stopOpacity="0.2" />
+              <stop offset="100%" stopColor="currentColor" stopOpacity="0" />
+            </linearGradient>
+          </defs>
+          {coordinates.length > 1 && <path d={`${line} L100,100 L0,100 Z`} fill="url(#trend-fill)" />}
+          <path d={line} fill="none" stroke="currentColor" strokeWidth="2.5" vectorEffect="non-scaling-stroke" strokeLinecap="round" className="[filter:drop-shadow(0_6px_12px_currentColor)]" />
+        </svg>
+        {last && lastPoint && (
+          <span className="absolute grid -translate-x-1/2 -translate-y-1/2 place-items-center" style={{ left: `${last.x}%`, top: `${last.y}%` }} aria-hidden="true">
+            <span className="absolute size-6 rounded-full bg-chart-1/20" />
+            <span className="size-3 rounded-full border-2 border-card bg-chart-1" />
+          </span>
+        )}
+      </div>
+      <div className="mt-3 flex justify-between text-[0.68rem] font-medium text-muted-foreground" aria-hidden="true">
+        {points.map((point, index) => (
+          <span key={point.label} className={cn(index % 2 === 1 && 'hidden sm:inline')}>{point.label}</span>
+        ))}
+      </div>
+      <div className="sr-only">
+        <table>
+          <caption>{summary}</caption>
+          <tbody>
+            {points.map((point) => (
+              <tr key={point.label}>
+                <th scope="row">{point.label}</th>
+                <td>{formatValue(point.value)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </figure>
+  )
+}

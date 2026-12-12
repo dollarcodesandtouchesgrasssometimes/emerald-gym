@@ -21,7 +21,7 @@ interface StatusBadgeProps {
  */
 export function StatusBadge({ tone, children }: StatusBadgeProps) {
   return (
-    <span className={cn('inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap', tones[tone])}>
+    <span className={cn('inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[0.72rem] font-semibold whitespace-nowrap', tones[tone])}>
       <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />
       {children}
     </span>

@@ -80,7 +80,7 @@ function DueCard({ due }: { due: MemberDue }) {
     <div className="flex h-full flex-col justify-between gap-4 rounded-2xl border bg-card p-5">
       <div>
         <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{isUpcoming ? 'Renewal' : due.balance.isOverdue ? 'Overdue' : 'Due'}</p>
-        <p className="text-3xl font-black tracking-tight tabular-nums">{formatMoney(due.balance.due)}</p>
+        <p className="text-3xl font-display font-bold tracking-tight tabular-nums">{formatMoney(due.balance.due)}</p>
         <p className="text-sm text-muted-foreground">
           {due.plan?.name ?? 'Membership'} · {formatDate(due.membership.startDate)} – {formatDate(due.membership.endDate)}
         </p>

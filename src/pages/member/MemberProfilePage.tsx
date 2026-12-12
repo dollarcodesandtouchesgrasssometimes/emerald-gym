@@ -56,11 +56,11 @@ function IdentityCard({ member }: { member: MemberSummary }) {
   return (
     <Card className="p-5">
       <div className="flex items-center gap-4">
-        <span className="grid size-16 shrink-0 place-items-center rounded-full bg-linear-135 from-primary to-chart-2 text-xl font-black text-primary-foreground" aria-hidden="true">
+        <span className="grid size-16 shrink-0 place-items-center rounded-full bg-linear-135 from-primary to-chart-2 text-xl font-display font-bold text-primary-foreground" aria-hidden="true">
           {initials}
         </span>
         <div className="min-w-0">
-          <p className="truncate text-xl font-black tracking-tight">{member.fullName}</p>
+          <p className="truncate text-xl font-display font-bold tracking-tight">{member.fullName}</p>
           <p className="font-mono text-sm text-muted-foreground">{member.memberCode}</p>
           <p className="text-sm text-muted-foreground">Member since {formatDate(member.joinedOn)}</p>
         </div>

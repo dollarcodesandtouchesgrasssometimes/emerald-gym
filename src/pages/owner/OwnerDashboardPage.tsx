@@ -1,74 +1,54 @@
-import {
-  Banknote,
-  CalendarCheck,
-  CircleAlert,
-  Clock,
-  CreditCard,
-  Hourglass,
-  Info,
-  LogIn,
-  PiggyBank,
-  TriangleAlert,
-  UserPlus,
-  Users,
-  type LucideIcon,
-} from 'lucide-react'
-import { useState } from 'react'
+import { ArrowUpRight, CircleAlert, CreditCard, LogIn, TriangleAlert, UserPlus, Info } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import {
-  AsyncView,
-  BarChart,
-  Button,
-  ButtonLink,
-  Card,
-  CardContent,
-  CardHeader,
-  EmptyState,
-  LineChart,
-  PageHeader,
-  Skeleton,
-  StatCard,
-  StatusBadge,
-} from '@/components/ui'
+import { AsyncView, Button, ButtonLink, Card, EmptyState, ProgressRing, Skeleton, TrendChart } from '@/components/ui'
 import { CheckInDialog } from '@/features/attendance'
 import { MemberFormDrawer } from '@/features/members'
 import { PaymentStatusBadge } from '@/features/memberships'
 import { RecordPaymentDialog } from '@/features/payments'
+import { EXPIRING_WITHIN_DAYS } from '@/domain/membership'
 import { useAsync } from '@/hooks/useAsync'
-import { today } from '@/lib/clock'
+import { currentHour, today } from '@/lib/clock'
 import { cn } from '@/lib/cn'
 import { formatDate, formatDatePart, formatDateTime, formatMoney, formatNumber, formatPercent } from '@/lib/format'
 import { getOwnerDashboard, type ActivityItem, type DashboardAlert, type OwnerDashboard } from '@/services/dashboard'
+import { useSettings } from '@/store/settings'
+import type { Money } from '@/types/common'
 
 /**
- * Owner home: today's numbers, what needs attention, trends and quick actions. Every
- * figure is computed from the shared demo data, so actions taken anywhere (a payment
- * approved, a member checked in) show up here immediately.
+ * Owner home. Every figure is computed from real records (demo data or the gym's database):
+ * nothing is estimated or invented. Revenue means confirmed payments received; it is never
+ * presented as profit.
  */
 export function OwnerDashboardPage() {
   const dashboard = useAsync(getOwnerDashboard)
+  const { profile } = useSettings()
   const [dialog, setDialog] = useState<'member' | 'payment' | 'check-in' | null>(null)
   const close = () => setDialog(null)
+  const hour = currentHour()
+  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'
 
   return (
     <>
-      <PageHeader
-        title="Dashboard"
-        description={formatDate(today(), 'long')}
-        actions={
-          <div className="flex flex-wrap gap-2">
-            <Button variant="secondary" onClick={() => setDialog('check-in')}>
-              <LogIn aria-hidden="true" /> Check in
-            </Button>
-            <Button variant="secondary" onClick={() => setDialog('payment')}>
-              <CreditCard aria-hidden="true" /> Record payment
-            </Button>
-            <Button onClick={() => setDialog('member')}>
-              <UserPlus aria-hidden="true" /> Add member
-            </Button>
-          </div>
-        }
-      />
+      <title>{`Dashboard · ${profile.displayName}`}</title>
+      <div className="mb-7 flex flex-wrap items-end justify-between gap-5">
+        <div>
+          <p className="eyebrow">{formatDate(today(), 'long')}</p>
+          <h1 className="mt-2 font-display text-[clamp(1.7rem,8.5vw,2rem)] leading-none font-semibold tracking-tight sm:text-[2.5rem]">{greeting}.</h1>
+        </div>
+        <div className="grid w-full grid-cols-3 gap-2 sm:flex sm:w-auto sm:flex-wrap">
+          <Button variant="secondary" className="px-3 sm:px-5" onClick={() => setDialog('check-in')}>
+            <LogIn aria-hidden="true" /> Check in
+          </Button>
+          <Button variant="secondary" className="px-3 sm:px-5" onClick={() => setDialog('payment')}>
+            <CreditCard aria-hidden="true" /> <span className="sm:hidden">Payment</span><span className="hidden sm:inline">Record payment</span>
+          </Button>
+          <Button className="px-3 sm:px-5" onClick={() => setDialog('member')}>
+            <UserPlus aria-hidden="true" /> <span className="sm:hidden">Member</span><span className="hidden sm:inline">Add member</span>
+          </Button>
+        </div>
+      </div>
+
       <AsyncView state={dashboard} loading={<DashboardSkeleton />}>
         {(data) => <DashboardContent data={data} />}
       </AsyncView>
@@ -82,217 +62,283 @@ export function OwnerDashboardPage() {
 
 function DashboardContent({ data }: { data: OwnerDashboard }) {
   const currency = data.revenueThisMonth.currency
-  const compact = (amountMinor: number) => formatMoney({ amountMinor, currency }, { compact: true })
-  const lastMonth = data.revenueLastMonthToDate.amountMinor
-  const change = lastMonth ? (data.revenueThisMonth.amountMinor - lastMonth) / lastMonth : null
+  const money = (amountMinor: number): Money => ({ amountMinor, currency })
+  const change = data.revenueLastMonthToDate.amountMinor ? (data.revenueThisMonth.amountMinor - data.revenueLastMonthToDate.amountMinor) / data.revenueLastMonthToDate.amountMinor : null
+  const yearTotal = data.revenueTrend.reduce((sum, month) => sum + month.revenue, 0)
 
   return (
-    <div className="space-y-6">
-      {data.alerts.length > 0 && (
-        <section aria-labelledby="alerts-heading" className="space-y-2">
-          <h2 id="alerts-heading" className="sr-only">
-            Needs attention
-          </h2>
-          <ul className="grid gap-2 lg:grid-cols-2">
-            {data.alerts.map((alert) => (
-              <AlertRow key={alert.id} alert={alert} />
-            ))}
-          </ul>
+    <div className="space-y-5 lg:space-y-6">
+      {data.alerts.length > 0 && <Alerts alerts={data.alerts} />}
+
+      <div className="grid gap-5 xl:grid-cols-12 lg:gap-6">
+        {/* Connected 2x2 KPI panel: one surface, one highlighted cell. */}
+        <section aria-label="Key figures" className="grid grid-cols-2 overflow-hidden rounded-[1.75rem] border border-border/70 bg-card shadow-soft motion-safe:animate-rise xl:col-span-5">
+          <Kpi highlight label="Revenue this month" value={formatMoney(data.revenueThisMonth)} hint={change === null ? 'Confirmed payments received' : `${change >= 0 ? '+' : ''}${formatPercent(change)} vs same point last month`} />
+          <Kpi label="Active members" value={formatNumber(data.activeMemberships)} hint={`${data.newMembersThisMonth} new this month`} className="border-l" />
+          <Kpi label="Today's check-ins" value={formatNumber(data.checkInsToday)} hint={`${data.insideNow} in the gym now`} className="border-t" to="/owner/attendance" />
+          <Kpi label="Outstanding" value={formatMoney(data.outstanding.total, { compact: true })} hint={data.outstanding.count ? `${data.outstanding.count} balances · ${data.outstanding.overdueCount} overdue` : 'Nothing owed'} className="border-t border-l" to="/owner/payments?view=outstanding" tone={data.outstanding.overdueCount ? 'warning' : undefined} />
         </section>
-      )}
 
-      <section aria-label="Key numbers" className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-        <StatCard label="Total members" icon={Users} value={formatNumber(data.totalMembers)} hint="Not archived" />
-        <StatCard label="Active memberships" icon={CalendarCheck} value={formatNumber(data.activeMemberships)} hint={`${formatPercent(data.totalMembers ? data.activeMemberships / data.totalMembers : 0)} of members`} />
-        <StatCard
-          label="Revenue this month"
-          icon={Banknote}
-          value={formatMoney(data.revenueThisMonth)}
-          hint={change === null ? 'Confirmed payments' : `${change >= 0 ? '+' : ''}${formatPercent(change)} vs same days last month`}
-        />
-        <StatCard
-          label="Estimated profit"
-          icon={PiggyBank}
-          value={formatMoney(data.estimatedProfit)}
-          hint={`After ${formatMoney(data.expensesThisMonth)} expenses this month`}
-          className={data.estimatedProfit.amountMinor < 0 ? 'border-danger/40' : undefined}
-        />
-        <StatCard label="Pending payments" icon={Clock} value={formatMoney(data.outstanding.total)} hint={`${data.outstanding.count} unpaid · ${data.pendingReview.count} to review`} />
-        <StatCard label="Today's attendance" icon={LogIn} value={formatNumber(data.checkInsToday)} hint={`${data.insideNow} in the gym now`} />
-        <StatCard label="Expiring soon" icon={Hourglass} value={formatNumber(data.expiring.length)} hint="Within 7 days" />
-        <StatCard label="Overdue balances" icon={CircleAlert} value={formatNumber(data.outstanding.overdueCount)} hint="Term started, not fully paid" />
-      </section>
-
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Card>
-          <CardHeader title="Revenue and expenses" description="Last 6 months, this month to date" />
-          <CardContent>
-            <BarChart
-              summary="Monthly revenue and expenses for the last 6 months"
-              data={data.revenueTrend.map((month) => ({ label: formatDatePart(`${month.month}-01`, 'month'), values: { revenue: month.revenue, expenses: month.expenses } }))}
-              series={[
-                { key: 'revenue', label: 'Revenue', colorClass: 'bg-chart-1' },
-                { key: 'expenses', label: 'Expenses', colorClass: 'bg-chart-4' },
-              ]}
-              formatValue={compact}
-            />
-          </CardContent>
+        <Card className="p-5 sm:p-6 xl:col-span-7">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="font-display text-[1.02rem] font-semibold tracking-tight">Revenue trend</h2>
+              <p className="mt-0.5 text-sm text-muted-foreground">Confirmed payments by month. Revenue, not profit.</p>
+            </div>
+            <div className="text-right">
+              <p className="eyebrow">Last 12 months</p>
+              <p className="stat-number mt-1 text-xl">{formatMoney(money(yearTotal), { compact: true })}</p>
+            </div>
+          </div>
+          <TrendChart
+            className="mt-6"
+            points={data.revenueTrend.map((month) => ({ label: formatDatePart(`${month.month}-01`, 'month'), value: month.revenue }))}
+            formatValue={(value) => formatMoney(money(Math.round(value)), { compact: true })}
+            summary={`Revenue for the last 12 months, ending ${formatMoney(data.revenueThisMonth)} so far this month.`}
+          />
         </Card>
-        <Card>
-          <CardHeader title="Membership growth" description="Active members at each month end" />
-          <CardContent>
-            <LineChart
-              summary="Active members at the end of each of the last 6 months"
-              points={data.membershipGrowth.map((month) => ({ label: formatDatePart(`${month.month}-01`, 'month'), value: month.active }))}
-              formatValue={(value) => formatNumber(value)}
-            />
-            <ul className="mt-4 grid grid-cols-3 gap-2 text-center text-xs text-muted-foreground sm:grid-cols-6">
-              {data.membershipGrowth.map((month) => (
-                <li key={month.month}>
-                  <span className="block font-semibold text-foreground tabular-nums">+{month.joined}</span>
-                  joined {formatDatePart(`${month.month}-01`, 'month')}
+      </div>
+
+      <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-12 lg:gap-6">
+        <ListCard title="Renewals due" description={`Memberships ending within ${EXPIRING_WITHIN_DAYS} days`} action={<SeeAll to="/owner/members?status=expiring" />} className="xl:col-span-4">
+          {data.expiring.length === 0 ? (
+            <EmptyState title="No renewals due" description="Nothing ends soon." className="py-8" />
+          ) : (
+            <ul className="divide-y divide-border/60">
+              {data.expiring.slice(0, 5).map((item) => (
+                <li key={item.memberId} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
+                  <Initials name={item.name} />
+                  <div className="min-w-0 flex-1">
+                    <Link to={`/owner/members/${item.memberId}`} className="block truncate text-sm font-semibold hover:underline">{item.name}</Link>
+                    <p className="truncate text-xs text-muted-foreground">{item.planName} · ends {formatDate(item.endDate, 'short')}</p>
+                  </div>
+                  <span className={cn('shrink-0 rounded-full px-2.5 py-1 text-[0.7rem] font-semibold tabular-nums', item.hasRenewal ? 'bg-success/12 text-success' : item.daysLeft <= 2 ? 'bg-danger/12 text-danger' : 'bg-warning/15 text-warning')}>
+                    {item.hasRenewal ? 'Renewed' : item.daysLeft === 1 ? 'Last day' : `${item.daysLeft} days`}
+                  </span>
                 </li>
               ))}
             </ul>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader title="Attendance" description="Check-ins, last 14 days" />
-          <CardContent>
-            <BarChart
-              dense
-              summary="Daily check-ins over the last 14 days"
-              data={data.attendanceTrend.map((day) => ({ label: formatDate(day.date, 'short'), values: { visits: day.visits } }))}
-              series={[{ key: 'visits', label: 'Check-ins', colorClass: 'bg-chart-2' }]}
-              formatValue={(value) => formatNumber(value)}
-            />
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader title="Busy hours" description="Average check-ins by hour, last 4 weeks" />
-          <CardContent>
-            <BarChart
-              dense
-              summary="Average check-ins per hour of day over the last four weeks"
-              data={data.busyHours.map((slot) => ({ label: `${slot.hour}:00`, values: { average: slot.average } }))}
-              series={[{ key: 'average', label: 'Average check-ins', colorClass: 'bg-chart-3' }]}
-              formatValue={(value) => formatNumber(value, { maximumFractionDigits: 1 })}
-            />
-          </CardContent>
-        </Card>
-      </div>
+          )}
+        </ListCard>
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Card>
-          <CardHeader
-            title="Expiring memberships"
-            description="Ending within 7 days"
-            action={
-              <ButtonLink to="/owner/members?status=expiring" variant="ghost" size="sm">
-                View all
-              </ButtonLink>
-            }
-          />
-          <CardContent className="pt-3">
-            {data.expiring.length === 0 ? (
-              <EmptyState title="All caught up" description="No memberships end in the next 7 days." className="py-6" />
-            ) : (
-              <ul className="divide-y">
-                {data.expiring.slice(0, 6).map((member) => (
-                  <li key={member.memberId} className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
-                    <div className="min-w-0">
-                      <Link to={`/owner/members/${member.memberId}`} className="truncate font-medium hover:underline">
-                        {member.name}
-                      </Link>
-                      <p className="text-sm text-muted-foreground">
-                        {member.planName} · ends {formatDate(member.endDate)}
-                      </p>
-                    </div>
-                    {member.hasRenewal ? (
-                      <StatusBadge tone="success">Renewal booked</StatusBadge>
-                    ) : (
-                      <StatusBadge tone="warning">{member.daysLeft === 1 ? 'Last day' : `${member.daysLeft} days left`}</StatusBadge>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader title="Recent activity" />
-          <CardContent className="pt-3">
-            <ul className="divide-y">
-              {data.recentActivity.map((item, index) => (
-                <ActivityRow key={`${item.kind}-${item.memberId}-${item.at}-${index}`} item={item} />
+        <ListCard title="Outstanding payments" description="Largest and overdue balances first" action={<SeeAll to="/owner/payments?view=outstanding" />} className="xl:col-span-4">
+          {data.outstandingList.length === 0 ? (
+            <EmptyState title="All paid up" description="No member owes anything right now." className="py-8" />
+          ) : (
+            <ul className="divide-y divide-border/60">
+              {data.outstandingList.map((item) => (
+                <li key={`${item.memberId}-${item.planName}`} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
+                  <Initials name={item.name} />
+                  <div className="min-w-0 flex-1">
+                    <Link to={`/owner/members/${item.memberId}`} className="block truncate text-sm font-semibold hover:underline">{item.name}</Link>
+                    <p className="truncate text-xs text-muted-foreground">{item.planName}{item.isOverdue ? ' · overdue' : ''}</p>
+                  </div>
+                  <span className={cn('stat-number shrink-0 text-sm', item.isOverdue && 'text-danger')}>{formatMoney(item.due)}</span>
+                </li>
               ))}
             </ul>
-          </CardContent>
-        </Card>
+          )}
+        </ListCard>
+
+        <Retention data={data} className="md:col-span-2 xl:col-span-4" />
       </div>
+
+      <Card className="overflow-hidden">
+        <div className="flex items-center justify-between gap-3 px-5 pt-5 sm:px-6">
+          <h2 className="font-display text-[1.02rem] font-semibold tracking-tight">Recent activity</h2>
+          <SeeAll to="/owner/payments" label="Payments" />
+        </div>
+        {data.recentActivity.length === 0 ? (
+          <EmptyState title="No activity yet" description="Payments, check-ins and new memberships will appear here." />
+        ) : (
+          <ActivityTable items={data.recentActivity} />
+        )}
+      </Card>
     </div>
   )
 }
 
-const alertStyle: Record<DashboardAlert['tone'], { icon: LucideIcon; classes: string }> = {
-  danger: { icon: CircleAlert, classes: 'border-danger/30 bg-danger/6 [&_svg]:text-danger' },
-  warning: { icon: TriangleAlert, classes: 'border-warning/40 bg-warning/8 [&_svg]:text-warning' },
-  info: { icon: Info, classes: 'border-info/30 bg-info/6 [&_svg]:text-info' },
-}
-
-function AlertRow({ alert }: { alert: DashboardAlert }) {
-  const { icon: Icon, classes } = alertStyle[alert.tone]
-  return (
-    <li className={cn('flex items-start gap-3 rounded-lg border p-3', classes)}>
-      <Icon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-      <div className="min-w-0 flex-1">
-        <p className="text-sm font-medium">{alert.title}</p>
-        <p className="text-sm text-muted-foreground">{alert.detail}</p>
-      </div>
-      <ButtonLink to={alert.href} variant="secondary" size="sm">
-        {alert.actionLabel}
-      </ButtonLink>
-    </li>
+function Kpi({ label, value, hint, highlight, className, to, tone }: { label: string; value: string; hint: string; highlight?: boolean; className?: string; to?: string; tone?: 'warning' }) {
+  const body = (
+    <>
+      <p className={cn('text-[0.8rem] font-medium', highlight ? 'text-deep-foreground/75' : 'text-muted-foreground')}>{label}</p>
+      <p className="stat-number mt-auto pt-6 text-[1.6rem] leading-none sm:text-[2.1rem]">{value}</p>
+      <p className={cn('mt-2 text-xs', highlight ? 'text-deep-foreground/75' : tone === 'warning' ? 'text-warning' : 'text-muted-foreground')}>{hint}</p>
+    </>
+  )
+  const classes = cn('relative flex min-h-36 flex-col p-4 sm:min-h-44 sm:p-6', highlight && 'brand-gradient grain', className)
+  return to ? (
+    <Link to={to} className={cn(classes, 'group transition-colors duration-200 hover:bg-muted/40')}>
+      <ArrowUpRight className="absolute top-4 right-4 size-4 text-muted-foreground opacity-0 transition-opacity duration-200 group-hover:opacity-100" aria-hidden="true" />
+      {body}
+    </Link>
+  ) : (
+    <div className={classes}>{body}</div>
   )
 }
 
-function ActivityRow({ item }: { item: ActivityItem }) {
-  const description =
+function ListCard({ title, description, action, className, children }: { title: string; description: string; action?: ReactNode; className?: string; children: ReactNode }) {
+  return (
+    <Card className={cn('flex flex-col p-5 sm:p-6', className)}>
+      <div className="mb-4 flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="font-display text-[1.02rem] font-semibold tracking-tight">{title}</h2>
+          <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>
+        </div>
+        {action}
+      </div>
+      {children}
+    </Card>
+  )
+}
+
+function Retention({ data, className }: { data: OwnerDashboard; className?: string }) {
+  const { retention, renewals } = data
+  return (
+    <Card className={cn('flex flex-col p-5 sm:p-6', className)}>
+      <h2 className="font-display text-[1.02rem] font-semibold tracking-tight">Retention</h2>
+      <p className="mt-0.5 text-sm text-muted-foreground">Last 90 days</p>
+      {retention.rate === null ? (
+        <EmptyState title="Not enough history" description="Retention appears once members have been active for 90 days." className="py-8" />
+      ) : (
+        <div className="mt-5 flex flex-1 flex-col gap-6 sm:flex-row sm:items-center md:flex-col md:items-start lg:items-stretch">
+          <div className="flex items-center gap-5">
+            <ProgressRing value={retention.retained} max={Math.max(1, retention.startActive)} label="Members retained" size={124}>
+              <span className="stat-number block text-[1.65rem] leading-none">{formatPercent(retention.rate)}</span>
+              <span className="mt-1 block text-[0.65rem] tracking-wider text-muted-foreground uppercase">kept</span>
+            </ProgressRing>
+            <p className="text-sm text-muted-foreground">
+              <span className="font-semibold text-foreground">{retention.retained}</span> of {retention.startActive} members active 90 days ago are still members.
+            </p>
+          </div>
+          <div className="w-full">
+            <div className="flex items-baseline justify-between text-sm">
+              <span className="text-muted-foreground">Renewal rate</span>
+              <span className="stat-number">{renewals.rate === null ? '—' : formatPercent(renewals.rate)}</span>
+            </div>
+            <div className="mt-2 flex h-2 gap-1" role="img" aria-label={`${renewals.renewed} of ${renewals.ended} memberships that ended were renewed`}>
+              <span className="rounded-full bg-primary" style={{ flex: Math.max(renewals.renewed, 0.001) }} />
+              <span className="rounded-full bg-muted" style={{ flex: Math.max(renewals.ended - renewals.renewed, 0.001) }} />
+            </div>
+            <p className="mt-2 text-xs text-muted-foreground">{renewals.renewed} of {renewals.ended} ended memberships renewed</p>
+          </div>
+        </div>
+      )}
+    </Card>
+  )
+}
+
+function ActivityTable({ items }: { items: ActivityItem[] }) {
+  const what = (item: ActivityItem) => (item.kind === 'payment' ? 'Payment' : item.kind === 'check_in' ? 'Check-in' : item.isRenewal ? 'Renewal' : 'New member')
+  const detail = (item: ActivityItem) =>
     item.kind === 'payment' ? (
-      <span className="flex flex-wrap items-center gap-2">
-        {formatMoney(item.amount)} <PaymentStatusBadge status={item.status} />
+      <span className="inline-flex flex-wrap items-center gap-2">
+        <span className="stat-number">{formatMoney(item.amount)}</span> <PaymentStatusBadge status={item.status} />
       </span>
-    ) : item.kind === 'check_in' ? (
-      'Checked in'
+    ) : item.kind === 'membership' ? (
+      item.planName
     ) : (
-      `${item.isRenewal ? 'Renewed' : 'Joined'} · ${item.planName}`
+      <span className="text-muted-foreground">Gym visit</span>
     )
   return (
-    <li className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
-      <div className="min-w-0 text-sm">
-        <Link to={`/owner/members/${item.memberId}`} className="font-medium hover:underline">
-          {item.name}
-        </Link>
-        <div className="text-muted-foreground">{description}</div>
+    <>
+      <ul className="mt-3 divide-y divide-border/60 px-5 pb-3 md:hidden">
+        {items.map((item, index) => (
+          <li key={index} className="flex items-center gap-3 py-3">
+            <Initials name={item.name} />
+            <div className="min-w-0 flex-1 text-sm">
+              <Link to={`/owner/members/${item.memberId}`} className="block truncate font-semibold hover:underline">{item.name}</Link>
+              <div className="truncate text-muted-foreground">{what(item)} · {detail(item)}</div>
+            </div>
+            <time dateTime={item.at} className="shrink-0 text-xs text-muted-foreground">{formatDateTime(item.at)}</time>
+          </li>
+        ))}
+      </ul>
+      <div className="mt-4 hidden overflow-x-auto md:block">
+        <table className="w-full text-sm">
+          <caption className="sr-only">Recent payments, check-ins and memberships</caption>
+          <thead>
+            <tr className="border-y border-border/60 text-left text-[0.68rem] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
+              <th scope="col" className="px-6 py-3 font-semibold">Member</th>
+              <th scope="col" className="px-3 py-3 font-semibold">Activity</th>
+              <th scope="col" className="px-3 py-3 font-semibold">Details</th>
+              <th scope="col" className="px-6 py-3 text-right font-semibold">When</th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((item, index) => (
+              <tr key={index} className="border-b border-border/60 transition-colors last:border-0 hover:bg-muted/40">
+                <td className="px-6 py-3">
+                  <span className="flex items-center gap-3">
+                    <Initials name={item.name} />
+                    <Link to={`/owner/members/${item.memberId}`} className="font-semibold hover:underline">{item.name}</Link>
+                  </span>
+                </td>
+                <td className="px-3 py-3 text-muted-foreground">{what(item)}</td>
+                <td className="px-3 py-3">{detail(item)}</td>
+                <td className="px-6 py-3 text-right text-muted-foreground tabular-nums">
+                  <time dateTime={item.at}>{formatDateTime(item.at)}</time>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
-      <time dateTime={item.at} className="shrink-0 text-xs text-muted-foreground">
-        {formatDateTime(item.at)}
-      </time>
-    </li>
+    </>
+  )
+}
+
+const alertIcon = { danger: CircleAlert, warning: TriangleAlert, info: Info }
+const alertTone = { danger: 'text-danger', warning: 'text-warning', info: 'text-info' }
+
+function Alerts({ alerts }: { alerts: DashboardAlert[] }) {
+  return (
+    <section aria-label="Needs attention" className="no-scrollbar -mx-4 flex snap-x gap-3 overflow-x-auto px-4 md:mx-0 md:grid md:grid-cols-2 md:px-0 xl:grid-cols-4">
+      {alerts.map((alert) => {
+        const Icon = alertIcon[alert.tone]
+        return (
+          <Link key={alert.id} to={alert.href} className="group flex min-w-[17rem] snap-start items-start gap-3 rounded-2xl border border-border/70 bg-card p-4 transition-colors duration-200 hover:border-muted-foreground/40 md:min-w-0">
+            <Icon className={cn('mt-0.5 size-[1.1rem] shrink-0', alertTone[alert.tone])} aria-hidden="true" />
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-semibold">{alert.title}</span>
+              <span className="mt-0.5 block text-xs text-muted-foreground">{alert.detail}</span>
+            </span>
+            <span className="shrink-0 text-xs font-semibold text-primary group-hover:underline">{alert.actionLabel}</span>
+          </Link>
+        )
+      })}
+    </section>
+  )
+}
+
+function SeeAll({ to, label = 'See all' }: { to: string; label?: string }) {
+  return (
+    <ButtonLink to={to} variant="ghost" size="sm" className="-mr-2 shrink-0 text-muted-foreground">
+      {label} <ArrowUpRight aria-hidden="true" />
+    </ButtonLink>
+  )
+}
+
+function Initials({ name }: { name: string }) {
+  const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]!.toUpperCase()).join('')
+  return (
+    <span className="grid size-9 shrink-0 place-items-center rounded-full bg-muted font-display text-[0.7rem] font-bold text-muted-foreground" aria-hidden="true">
+      {initials}
+    </span>
   )
 }
 
 function DashboardSkeleton() {
   return (
     <div className="space-y-6" aria-busy="true">
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-        {Array.from({ length: 8 }, (_, index) => (
-          <Skeleton key={index} className="h-28 rounded-xl" />
-        ))}
+      <div className="grid gap-6 xl:grid-cols-12">
+        <Skeleton className="h-80 rounded-[1.75rem] xl:col-span-5" />
+        <Skeleton className="h-80 rounded-[1.25rem] xl:col-span-7" />
       </div>
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Skeleton className="h-72 rounded-xl" />
-        <Skeleton className="h-72 rounded-xl" />
+      <div className="grid gap-6 xl:grid-cols-3">
+        <Skeleton className="h-72" />
+        <Skeleton className="h-72" />
+        <Skeleton className="h-72" />
       </div>
     </div>
   )

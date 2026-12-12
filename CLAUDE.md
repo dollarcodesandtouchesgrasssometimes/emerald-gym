@@ -7,7 +7,9 @@ Permanent instructions for anyone (human or AI) working on this codebase.
 Emerald Gym is the first app of **Project Emerald Apps** by Emerald Media: reusable,
 modular, white-label business applications. It has two portals in one app: **owner**
 (`/owner`, desktop-first SaaS) and **member** (`/member`, mobile-first fitness app).
-Product scope: `docs/PRODUCT_REQUIREMENTS.md`. Treat every piece of code as something a
+Product scope: `docs/PRODUCT_REQUIREMENTS.md`. The current product brand is **FORMA**
+("Built for better."), a dark-first premium design: `docs/REDESIGN_REPORT.md`. The repository
+and package keep the name emerald-gym. Treat every piece of code as something a
 future client app will reuse. Prefer clear, maintainable code over clever code.
 
 The owner is learning application development. When making a significant technical
@@ -137,6 +139,14 @@ real file needs it.
 
 Not yet: online payment processing, AI API calls, WhatsApp or push delivery, staff and trainer screens. In real backend
 mode these are switched off or labelled as simulated.
+
+Retired from FORMA (code and data kept for other Emerald apps): expenses, trainers, automations,
+AI assistant, standalone calorie tracker and the rest timer. They are forced off by
+`RETIRED_FLAGS` in `config/features.ts`; do not surface them again without the owner's say-so.
+Revenue is money received, never shown as profit. Design rules: use the tokens in
+`styles/theme.css` (`bg-elevated`, `text-highlight`, `brand-gradient`, `glass`, `grain`), the
+display font for headings and numbers (`font-display`, `stat-number`), Anton (`font-athletic`)
+only for photo heroes, and licensed local photos listed in `docs/ASSET_LICENSES.md`.
 Complete feature interfaces are built module by module in later phases.
 
 ## Process

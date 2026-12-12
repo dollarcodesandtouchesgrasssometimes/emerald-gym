@@ -4,8 +4,8 @@ import { useNavigate, useParams } from 'react-router'
 import { AsyncView, Button, Card, ConfirmDialog, EmptyState, Skeleton, StatusBadge, Textarea, toast } from '@/components/ui'
 import { estimatedOneRepMax, muscleLabels } from '@/domain/workouts'
 import { useCurrentMemberId } from '@/features/demo-portal'
-import { MemberPageHeader } from '@/features/member-app'
-import { ExercisePickerDrawer, ExerciseThumb, minutesLabel, RestTimerBar, setLabel, useRestTimer, type RestTimerState } from '@/features/workouts'
+import { Celebration, MemberPageHeader } from '@/features/member-app'
+import { ExercisePickerDrawer, ExerciseThumb, minutesLabel, setLabel } from '@/features/workouts'
 import { useAction } from '@/hooks/useAction'
 import { useAsync } from '@/hooks/useAsync'
 import { now } from '@/lib/clock'
@@ -37,7 +37,11 @@ export function WorkoutSessionPage() {
   const memberId = useCurrentMemberId()
   const { sessionId = '' } = useParams()
   const detail = useAsync(() => getSession(memberId, sessionId), [memberId, sessionId])
+  // Kept here so the celebration survives the switch from the active to the finished view.
+  const [records, setRecords] = useState<string[]>([])
   return (
+    <>
+    <Celebration records={records} onClose={() => setRecords([])} />
     <AsyncView state={detail} loading={<Skeleton className="h-[30rem] rounded-2xl" />}>
       {(data) =>
         !data ? (
@@ -48,16 +52,16 @@ export function WorkoutSessionPage() {
         ) : data.session.completedAt ? (
           <FinishedSession detail={data} />
         ) : (
-          <ActiveSession detail={data} memberId={memberId} />
+          <ActiveSession detail={data} memberId={memberId} onRecords={setRecords} />
         )
       }
     </AsyncView>
+    </>
   )
 }
 
-function ActiveSession({ detail, memberId }: { detail: SessionDetail; memberId: string }) {
+function ActiveSession({ detail, memberId, onRecords }: { detail: SessionDetail; memberId: string; onRecords: (names: string[]) => void }) {
   const navigate = useNavigate()
-  const timer = useRestTimer()
   const { session } = detail
   const [picking, setPicking] = useState(false)
   const [finishing, setFinishing] = useState(false)
@@ -76,7 +80,7 @@ function ActiveSession({ detail, memberId }: { detail: SessionDetail; memberId: 
       <div className="space-y-4">
         {detail.exercises.length === 0 && <EmptyState title="No exercises yet" description="Add the exercises you are doing today." className="py-8" />}
         {detail.exercises.map((item, index) => (
-          <ExerciseLogger key={`${item.exerciseId}-${index}`} item={item} index={index} count={detail.exercises.length} sessionId={session.id} memberId={memberId} timer={timer} />
+          <ExerciseLogger key={`${item.exerciseId}-${index}`} item={item} index={index} count={detail.exercises.length} sessionId={session.id} memberId={memberId} />
         ))}
         <Button variant="secondary" className="w-full" onClick={() => setPicking(true)}>
           <Plus aria-hidden="true" /> Add exercise
@@ -92,7 +96,6 @@ function ActiveSession({ detail, memberId }: { detail: SessionDetail; memberId: 
             </Button>
           </div>
         </Card>
-        <RestTimerBar timer={timer} />
       </div>
       <ExercisePickerDrawer
         open={picking}
@@ -111,8 +114,8 @@ function ActiveSession({ detail, memberId }: { detail: SessionDetail; memberId: 
         onConfirm={async () => {
           const result = await finish.run(memberId, session.id, notes)
           if (!result.ok) throw new Error('Not finished')
-          timer.close()
-          toast.success(result.value.newRecords.length ? `Workout saved. New record: ${result.value.newRecords.join(', ')}!` : 'Workout saved to your history.')
+          if (result.value.newRecords.length) onRecords(result.value.newRecords)
+          toast.success('Workout saved to your history.')
         }}
       />
       <ConfirmDialog
@@ -153,7 +156,7 @@ function WorkoutClock({ session, memberId }: { session: SessionDetail['session']
       <Timer className="size-5 shrink-0 text-primary" aria-hidden="true" />
       <div className="min-w-0 flex-1">
         <p className="text-xs text-muted-foreground">{paused ? 'Paused' : 'Workout time'}</p>
-        <p className="text-xl leading-tight font-black tabular-nums" role="timer" aria-live="off">{formatElapsed(sessionElapsedMs(session, now().getTime()))}</p>
+        <p className="text-xl leading-tight font-display font-bold tabular-nums" role="timer" aria-live="off">{formatElapsed(sessionElapsedMs(session, now().getTime()))}</p>
       </div>
       <Button variant="secondary" size="sm" disabled={toggle.isBusy} onClick={() => toggle.run(memberId, session.id, !paused)}>
         {paused ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />} {paused ? 'Resume' : 'Pause'}
@@ -162,7 +165,7 @@ function WorkoutClock({ session, memberId }: { session: SessionDetail['session']
   )
 }
 
-function ExerciseLogger({ item, index, count, sessionId, memberId, timer }: { item: SessionDetail['exercises'][number]; index: number; count: number; sessionId: string; memberId: string; timer: RestTimerState }) {
+function ExerciseLogger({ item, index, count, sessionId, memberId }: { item: SessionDetail['exercises'][number]; index: number; count: number; sessionId: string; memberId: string }) {
   const { weightUnit } = useMemberPreferences()
   const update = useAction(updateSessionSet)
   const addSet = useAction(addSessionSet)
@@ -173,8 +176,7 @@ function ExerciseLogger({ item, index, count, sessionId, memberId, timer }: { it
   const tracking = exercise.tracking
 
   const toggle = async (set: SessionSet) => {
-    const result = await update.run(memberId, sessionId, index, set.id, { completed: !set.completed })
-    if (result.ok && !set.completed && item.restSeconds > 0) timer.start(item.restSeconds)
+    await update.run(memberId, sessionId, index, set.id, { completed: !set.completed })
   }
 
   return (
@@ -258,11 +260,6 @@ function ExerciseLogger({ item, index, count, sessionId, memberId, timer }: { it
         <Button variant="ghost" size="sm" disabled={addSet.isBusy} onClick={() => addSet.run(memberId, sessionId, index)}>
           <Plus aria-hidden="true" /> Add set
         </Button>
-        {item.restSeconds > 0 && (
-          <Button variant="ghost" size="sm" onClick={() => timer.start(item.restSeconds)}>
-            <Timer aria-hidden="true" /> Rest {item.restSeconds}s
-          </Button>
-        )}
       </div>
     </Card>
   )

@@ -28,7 +28,7 @@ export function Input({ label, hint, error, hideLabel = false, id, className, ..
         aria-invalid={error ? true : undefined}
         aria-describedby={[hintId, errorId].filter(Boolean).join(' ') || undefined}
         className={cn(
-          'h-10 w-full rounded-md border bg-background px-3 text-sm placeholder:text-muted-foreground disabled:opacity-50',
+          'h-11 w-full rounded-[0.75rem] border bg-background/60 px-3.5 text-sm transition-colors placeholder:text-muted-foreground hover:border-muted-foreground/40 focus-visible:border-primary disabled:opacity-50',
           error && 'border-danger',
           className,
         )}

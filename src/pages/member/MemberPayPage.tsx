@@ -61,7 +61,7 @@ function PayContent({ context, memberId }: { context: PaymentContext; memberId: 
     <Card className="overflow-hidden">
       <div className="bg-linear-135 from-primary/15 to-transparent p-5">
         <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Amount to pay</p>
-        <p className="text-4xl font-black tracking-tight tabular-nums">{formatMoney(context.balance.due)}</p>
+        <p className="text-4xl font-display font-bold tracking-tight tabular-nums">{formatMoney(context.balance.due)}</p>
         <p className="mt-1 text-sm text-muted-foreground">
           {context.plan?.name ?? 'Membership'} · {formatDate(context.membership.startDate)} – {formatDate(context.membership.endDate)}
         </p>
@@ -345,7 +345,7 @@ function GatewayResult({ payment, onRetry }: { payment: Payment; onRetry: () => 
       <span className={cn('mx-auto grid size-16 place-items-center rounded-full motion-safe:animate-pop', ok ? 'bg-success/15 text-success' : 'bg-danger/15 text-danger')}>
         {ok ? <CheckCircle2 className="size-9" aria-hidden="true" /> : <XCircle className="size-9" aria-hidden="true" />}
       </span>
-      <h2 className="mt-4 text-2xl font-black tracking-tight" role="status">
+      <h2 className="mt-4 text-2xl font-display font-bold tracking-tight" role="status">
         {ok ? 'Payment successful' : 'Payment declined'}
       </h2>
       <p className="mt-1 text-muted-foreground">{ok ? `${formatMoney(payment.amount)} · receipt ${payment.receiptNumber}` : 'Your card was not charged.'}</p>

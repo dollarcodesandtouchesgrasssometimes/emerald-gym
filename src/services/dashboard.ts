@@ -1,6 +1,6 @@
 import { currentMembership, EXPIRING_WITHIN_DAYS, getMembershipStatus } from '@/domain/membership'
 import { membershipBalance } from '@/domain/payments'
-import { localDateOf, localHourOf, today } from '@/lib/clock'
+import { localDateOf, localHourOf, now, today } from '@/lib/clock'
 import { addDays, addMonths, monthKey } from '@/lib/dates'
 import { getSettings } from '@/store/settings'
 import type { Id, IsoDate, IsoDateTime, Money } from '@/types/common'
@@ -25,6 +25,14 @@ export type ActivityItem =
   | { kind: 'check_in'; at: IsoDateTime; memberId: Id; name: string }
   | { kind: 'membership'; at: IsoDateTime; memberId: Id; name: string; planName: string; isRenewal: boolean }
 
+export interface OutstandingBalance {
+  memberId: Id
+  name: string
+  planName: string
+  due: Money
+  isOverdue: boolean
+}
+
 export interface DashboardAlert {
   id: string
   tone: 'danger' | 'warning' | 'info'
@@ -40,14 +48,21 @@ export interface OwnerDashboard {
   activeMemberships: number
   revenueThisMonth: Money
   revenueLastMonthToDate: Money
-  expensesThisMonth: Money
-  estimatedProfit: Money
+  /** New (not renewal) memberships starting this month. */
+  newMembersThisMonth: number
+  /** Of the members active 90 days ago, how many are still active today. */
+  retention: { startActive: number; retained: number; rate: number | null }
+  /** Memberships that ended in the last 90 days, and how many were renewed. */
+  renewals: { ended: number; renewed: number; rate: number | null }
+  /** Largest unpaid balances first. */
+  outstandingList: OutstandingBalance[]
   pendingReview: { count: number; total: Money }
   outstanding: { count: number; total: Money; overdueCount: number }
   checkInsToday: number
   insideNow: number
   expiring: ExpiringMember[]
-  revenueTrend: { month: string; revenue: number; expenses: number }[]
+  /** Confirmed payments per month, last 12 months (revenue, not profit). */
+  revenueTrend: { month: string; revenue: number }[]
   membershipGrowth: { month: string; active: number; joined: number }[]
   /** Last 14 days. */
   attendanceTrend: { date: IsoDate; visits: number }[]
@@ -73,11 +88,8 @@ export function getOwnerDashboard(): Promise<OwnerDashboard> {
   const paid = data.payments.filter((payment) => payment.status === 'paid' && payment.paidAt)
   const revenueBetween = (from: IsoDate, to: IsoDate) =>
     paid.filter((payment) => localDateOf(payment.paidAt!) >= from && localDateOf(payment.paidAt!) <= to).reduce((sum, payment) => sum + payment.amount.amountMinor, 0)
-  const expensesBetween = (from: IsoDate, to: IsoDate) =>
-    data.expenses.filter((expense) => expense.spentOn >= from && expense.spentOn <= to).reduce((sum, expense) => sum + expense.amount.amountMinor, 0)
 
   const revenueThisMonth = revenueBetween(`${month}-01`, onDate)
-  const expensesThisMonth = expensesBetween(`${month}-01`, onDate)
 
   const underReview = data.payments.filter((payment) => payment.status === 'under_review')
   const balances = data.memberships
@@ -94,6 +106,13 @@ export function getOwnerDashboard(): Promise<OwnerDashboard> {
   })
 
   const monthsBack = Array.from({ length: 6 }, (_, index) => addMonths(`${month}-01`, index - 5))
+  const yearBack = Array.from({ length: 12 }, (_, index) => addMonths(`${month}-01`, index - 11))
+
+  const windowStart = addDays(onDate, -90)
+  const activeThen = members.filter((member) => isActiveOn(termsByMember.get(member.id) ?? [], windowStart))
+  const retainedNow = activeThen.filter((member) => isActiveOn(termsByMember.get(member.id) ?? [], onDate))
+  const endedTerms = data.memberships.filter((term) => term.endDate >= windowStart && term.endDate < onDate && !memberById.get(term.memberId)?.archivedAt)
+  const renewedTerms = endedTerms.filter((term) => (termsByMember.get(term.memberId) ?? []).some((other) => other.startDate > term.endDate))
   const todayRecords = data.attendance.filter((record) => localDateOf(record.checkInAt) === onDate)
   const recentRecords = data.attendance.filter((record) => localDateOf(record.checkInAt) >= addDays(onDate, -27))
   const busyHours = Array.from({ length: 18 }, (_, index) => {
@@ -107,6 +126,7 @@ export function getOwnerDashboard(): Promise<OwnerDashboard> {
     ...todayRecords.map((record) => ({ kind: 'check_in' as const, at: record.checkInAt, memberId: record.memberId, name: memberFullName(memberById.get(record.memberId) ?? { firstName: 'Unknown', lastName: '' }) })),
     ...data.memberships.map((term) => ({ kind: 'membership' as const, at: term.createdAt, memberId: term.memberId, name: memberFullName(memberById.get(term.memberId) ?? { firstName: 'Unknown', lastName: '' }), planName: planName(term.planId), isRenewal: term.kind === 'renewal' })),
   ]
+    .filter((item) => Date.parse(item.at) <= now().getTime()) // sample data can hold future-dated terms
     .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
     .slice(0, 8)
 
@@ -131,16 +151,21 @@ export function getOwnerDashboard(): Promise<OwnerDashboard> {
     activeMemberships: members.filter((member) => isActiveOn(termsByMember.get(member.id) ?? [], onDate)).length,
     revenueThisMonth: money(revenueThisMonth),
     revenueLastMonthToDate: money(revenueBetween(`${monthKey(lastMonthSameDay)}-01`, lastMonthSameDay)),
-    expensesThisMonth: money(expensesThisMonth),
-    estimatedProfit: money(revenueThisMonth - expensesThisMonth),
+    newMembersThisMonth: data.memberships.filter((term) => term.kind === 'new' && term.startDate >= `${month}-01` && term.startDate <= onDate).length,
+    retention: { startActive: activeThen.length, retained: retainedNow.length, rate: activeThen.length ? retainedNow.length / activeThen.length : null },
+    renewals: { ended: endedTerms.length, renewed: renewedTerms.length, rate: endedTerms.length ? renewedTerms.length / endedTerms.length : null },
+    outstandingList: balances
+      .map(({ term, balance }) => ({ memberId: term.memberId, name: memberFullName(memberById.get(term.memberId) ?? { firstName: 'Unknown', lastName: '' }), planName: planName(term.planId), due: balance.due, isOverdue: balance.isOverdue }))
+      .sort((a, b) => Number(b.isOverdue) - Number(a.isOverdue) || b.due.amountMinor - a.due.amountMinor)
+      .slice(0, 5),
     pendingReview: { count: underReview.length, total: money(underReview.reduce((sum, payment) => sum + payment.amount.amountMinor, 0)) },
     outstanding: { count: balances.length, total: money(balances.reduce((sum, row) => sum + row.balance.due.amountMinor, 0)), overdueCount: overdue.length },
     checkInsToday: todayRecords.length,
     insideNow: todayRecords.filter((record) => record.checkOutAt === null).length,
     expiring: expiring.sort((a, b) => a.daysLeft - b.daysLeft),
-    revenueTrend: monthsBack.map((start) => {
+    revenueTrend: yearBack.map((start) => {
       const end = monthKey(start) === month ? onDate : addDays(addMonths(start, 1), -1)
-      return { month: monthKey(start), revenue: revenueBetween(start, end), expenses: expensesBetween(start, end) }
+      return { month: monthKey(start), revenue: revenueBetween(start, end) }
     }),
     membershipGrowth: monthsBack.map((start) => {
       const end = monthKey(start) === month ? onDate : addDays(addMonths(start, 1), -1)

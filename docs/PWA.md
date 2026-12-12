@@ -24,7 +24,8 @@ It is built with [vite-plugin-pwa](https://vite-pwa-org.netlify.app/) (Workbox `
 ## Caching rules (security)
 
 - The service worker **precaches only this site's own built files**: HTML shell, JS, CSS, icons
-  (about 110 files, 1.2 MB). That is what lets the app open offline.
+  and the three self-hosted fonts (about 112 files, 1.4 MB). That is what lets the app open
+  offline. Photography (`public/images/*.webp`) is not precached; it loads normally when online.
 - There is **no runtime caching**. Supabase is a different origin, so every API call, sign-in,
   token refresh, signed URL (payment proofs, progress photos) and fitness record goes straight
   to the network and is never stored by the service worker. `check:pwa` fails the build check if

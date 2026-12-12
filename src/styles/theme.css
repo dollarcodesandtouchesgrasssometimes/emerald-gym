@@ -1,137 +1,90 @@
 /*
- * Design tokens: the single place for colours, radius and fonts.
+ * FORMA design tokens: the single place for colours, radii, shadows, fonts and motion.
  *
- * Components never use raw colours (like `bg-emerald-600` or `#10b981`).
- * They use semantic names (like `bg-primary` or `text-muted-foreground`), so a
- * new client brand only needs new values here.
+ * Components never use raw colours. They use semantic names (bg-primary, text-muted-foreground,
+ * bg-elevated, text-lime ...), so a client brand only changes values here or a preset in
+ * `src/config/brand-presets.ts` (applied as --brand-* variables on <html> by RootLayout).
  *
- * Token names follow the shadcn/ui convention, so shadcn components can be
- * added later without renaming anything.
- *
- * How it works:
- *   1. `:root` holds the light theme values, `.dark` overrides them.
- *   2. `@theme inline` tells Tailwind to generate utilities (bg-background,
- *      text-primary, border-border, ...) that point at these variables.
- *   3. The theme system toggles the `dark` class on <html>, which swaps every
- *      token at once.
+ * Dark is the default theme (`.dark` on <html>); `:root` holds the light values.
+ * Token names follow shadcn/ui, so shadcn components can be added without renaming.
  */
 
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.2 0.02 165);
-  --card: oklch(0.985 0.005 165);
-  --card-foreground: oklch(0.2 0.02 165);
-  --muted: oklch(0.96 0.01 165);
-  --muted-foreground: oklch(0.48 0.02 165);
-  --border: oklch(0.91 0.01 165);
-  --ring: oklch(0.6 0.13 163);
+  /* Light: calm paper greens. */
+  --background: #f5f7f4;
+  --foreground: #14201a;
+  --card: #ffffff;
+  --card-foreground: #14201a;
+  --elevated: #ffffff;
+  --muted: #e9efeb;
+  --muted-foreground: #63746a;
+  --border: #dce5df;
 
-  /* Brand colour: emerald. */
-  --primary: oklch(0.55 0.13 163);
-  --primary-foreground: oklch(0.99 0 0);
-  /* Soft tint of the brand colour, for active nav items and badges. */
-  --accent: oklch(0.95 0.04 165);
-  --accent-foreground: oklch(0.38 0.09 163);
+  /* Brand (from the active preset; these fallbacks are the Emerald preset). */
+  --primary: var(--brand-primary, #176b4d);
+  --primary-foreground: var(--brand-on-primary, #ffffff);
+  --highlight: var(--brand-highlight, #176b4d);
+  --ring: var(--primary);
+  --accent: color-mix(in oklab, var(--primary) 12%, var(--card));
+  --accent-foreground: var(--primary);
+  /* Deep emerald, used for the membership card and the highlighted KPI. */
+  --deep: #103b2d;
+  --deep-foreground: #e9fff5;
+  --mint: #a5f3d0;
+  --lime: #c9f76a;
+  --lime-foreground: #16210a;
 
-  /* Status colours. Used as text/dot colour and, at 10-15% opacity, as soft backgrounds. */
-  --success: oklch(0.55 0.13 150);
-  --warning: oklch(0.62 0.14 70);
-  --danger: oklch(0.56 0.19 25);
-  --danger-foreground: oklch(0.99 0 0);
-  --info: oklch(0.55 0.12 240);
+  --success: #16794f;
+  --warning: #9a6a06;
+  --danger: #c43c3c;
+  --danger-foreground: #ffffff;
+  --info: #2d6aa8;
 
-  /* Chart series, in order of use. Brand first, then distinct hues. */
-  --chart-1: oklch(0.6 0.13 163);
-  --chart-2: oklch(0.65 0.12 230);
-  --chart-3: oklch(0.72 0.14 75);
-  --chart-4: oklch(0.6 0.03 165);
+  --chart-1: var(--primary);
+  --chart-2: #6aa58a;
+  --chart-3: #c9a24a;
+  --chart-4: #9aa8a0;
 
-  --radius: 0.75rem;
+  --shadow-soft: 0 1px 2px rgb(20 32 26 / 0.04), 0 8px 24px -12px rgb(20 32 26 / 0.12);
+  --shadow-lift: 0 2px 4px rgb(20 32 26 / 0.05), 0 24px 48px -20px rgb(20 32 26 / 0.22);
+  --glass: rgb(255 255 255 / 0.72);
+  --grain-opacity: 0.05;
 }
 
 /* Dark values apply on screen only, so printed receipts and reports are always light. */
 @media screen {
-.dark {
-  --background: oklch(0.17 0.012 165);
-  --foreground: oklch(0.96 0.01 165);
-  --card: oklch(0.21 0.015 165);
-  --card-foreground: oklch(0.96 0.01 165);
-  --muted: oklch(0.25 0.015 165);
-  --muted-foreground: oklch(0.72 0.02 165);
-  --border: oklch(0.3 0.015 165);
-  --ring: oklch(0.7 0.14 163);
+  .dark {
+    --background: #090d0c;
+    --foreground: #f1f5f3;
+    --card: #111816;
+    --card-foreground: #f1f5f3;
+    --elevated: #1a2420;
+    --muted: #1a2420;
+    --muted-foreground: #94a39d;
+    --border: #29352f;
 
-  --primary: oklch(0.72 0.15 163);
-  --primary-foreground: oklch(0.17 0.03 165);
-  --accent: oklch(0.28 0.05 165);
-  --accent-foreground: oklch(0.88 0.08 163);
+    --primary: var(--brand-primary-dark, #a5f3d0);
+    --primary-foreground: var(--brand-on-primary-dark, #062a1e);
+    --highlight: var(--brand-highlight-dark, #c9f76a);
+    --accent: color-mix(in oklab, var(--primary) 12%, var(--card));
+    --accent-foreground: var(--primary);
 
-  --success: oklch(0.75 0.15 150);
-  --warning: oklch(0.8 0.14 75);
-  --danger: oklch(0.7 0.17 25);
-  --danger-foreground: oklch(0.17 0.02 25);
-  --info: oklch(0.74 0.11 240);
+    --success: #7fe3b4;
+    --warning: #f5c66b;
+    --danger: #f87171;
+    --danger-foreground: #1d0808;
+    --info: #8ec5ff;
 
-  --chart-1: oklch(0.72 0.15 163);
-  --chart-2: oklch(0.72 0.11 230);
-  --chart-3: oklch(0.8 0.13 75);
-  --chart-4: oklch(0.55 0.02 165);
-}
-}
+    --chart-1: var(--primary);
+    --chart-2: #3f8f6e;
+    --chart-3: #f5c66b;
+    --chart-4: #4d5c55;
 
-/* Swatches for the accent picker in Settings (same hues as the presets below). */
-:root {
-  --swatch-emerald: oklch(0.55 0.13 163);
-  --swatch-ocean: oklch(0.52 0.14 245);
-  --swatch-violet: oklch(0.53 0.17 293);
-  --swatch-amber: oklch(0.5 0.12 55);
-}
-
-/*
- * Accent presets a client can pick in Settings → Branding (stored as data-accent on
- * <html>). Only the brand hue changes; neutrals and status colours stay the same so
- * contrast is preserved. "emerald" is the default defined above.
- */
-:root[data-accent='ocean'] {
-  --ring: oklch(0.6 0.13 240);
-  --primary: oklch(0.52 0.14 245);
-  --accent: oklch(0.95 0.03 240);
-  --accent-foreground: oklch(0.38 0.1 245);
-}
-:root[data-accent='violet'] {
-  --ring: oklch(0.6 0.15 293);
-  --primary: oklch(0.53 0.17 293);
-  --accent: oklch(0.95 0.03 293);
-  --accent-foreground: oklch(0.4 0.13 293);
-}
-:root[data-accent='amber'] {
-  --ring: oklch(0.65 0.14 60);
-  --primary: oklch(0.5 0.12 55);
-  --accent: oklch(0.95 0.04 75);
-  --accent-foreground: oklch(0.4 0.09 55);
-}
-@media screen {
-:root.dark[data-accent='ocean'] {
-  --ring: oklch(0.72 0.13 240);
-  --primary: oklch(0.74 0.13 240);
-  --primary-foreground: oklch(0.17 0.03 245);
-  --accent: oklch(0.29 0.05 245);
-  --accent-foreground: oklch(0.88 0.07 240);
-}
-:root.dark[data-accent='violet'] {
-  --ring: oklch(0.72 0.14 293);
-  --primary: oklch(0.75 0.13 293);
-  --primary-foreground: oklch(0.18 0.04 293);
-  --accent: oklch(0.29 0.06 293);
-  --accent-foreground: oklch(0.89 0.06 293);
-}
-:root.dark[data-accent='amber'] {
-  --ring: oklch(0.76 0.13 70);
-  --primary: oklch(0.8 0.13 75);
-  --primary-foreground: oklch(0.2 0.04 60);
-  --accent: oklch(0.3 0.05 65);
-  --accent-foreground: oklch(0.9 0.07 75);
-}
+    --shadow-soft: 0 1px 0 rgb(255 255 255 / 0.03) inset, 0 12px 32px -16px rgb(0 0 0 / 0.6);
+    --shadow-lift: 0 1px 0 rgb(255 255 255 / 0.05) inset, 0 28px 60px -24px rgb(0 0 0 / 0.8);
+    --glass: rgb(17 24 22 / 0.62);
+    --grain-opacity: 0.07;
+  }
 }
 
 @theme inline {
@@ -139,14 +92,22 @@
   --color-foreground: var(--foreground);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
+  --color-elevated: var(--elevated);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-border: var(--border);
   --color-ring: var(--ring);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-highlight: var(--highlight);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
+  --color-deep: var(--deep);
+  --color-deep-foreground: var(--deep-foreground);
+  --color-mint: var(--mint);
+  --color-lime: var(--lime);
+  --color-lime-foreground: var(--lime-foreground);
+  --color-glass: var(--glass);
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-danger: var(--danger);
@@ -157,21 +118,42 @@
   --color-chart-3: var(--chart-3);
   --color-chart-4: var(--chart-4);
 
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  /* Radii by role: controls 10px, cards 18px, panels and heroes 28px, pills full. */
+  --radius-sm: 0.375rem;
+  --radius-md: 0.625rem;
+  --radius-lg: 0.875rem;
+  --radius-xl: 1.125rem;
+  --radius-2xl: 1.5rem;
+  --radius-3xl: 1.75rem;
 
-  --font-sans: system-ui, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --shadow-soft: var(--shadow-soft);
+  --shadow-lift: var(--shadow-lift);
 
-  /* Motion for the member app. Use with motion-safe: (reduced motion turns it off). */
-  --animate-rise: rise 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-  --animate-pop: pop 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --font-sans: 'Satoshi', system-ui, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Manrope', 'Satoshi', system-ui, sans-serif;
+  --font-athletic: 'Anton', 'Impact', 'Arial Narrow', sans-serif;
+
+  --ease-out-soft: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  /* Motion. Use with motion-safe: (reduced motion turns it off). */
+  --animate-rise: rise 0.3s var(--ease-out-soft) both;
+  --animate-pop: pop 0.3s var(--ease-out-soft) both;
+  --animate-celebrate: celebrate 0.6s var(--ease-out-soft) both;
+  --animate-reveal: reveal 0.8s var(--ease-out-soft) both;
+
+  @keyframes reveal {
+    from {
+      clip-path: inset(-20% 100% -20% 0);
+    }
+    to {
+      clip-path: inset(-20% -5% -20% 0);
+    }
+  }
 
   @keyframes rise {
     from {
       opacity: 0;
-      transform: translateY(0.75rem);
+      transform: translateY(0.5rem);
     }
     to {
       opacity: 1;
@@ -181,13 +163,27 @@
 
   @keyframes pop {
     0% {
-      transform: scale(0.92);
+      transform: scale(0.94);
     }
     60% {
-      transform: scale(1.04);
+      transform: scale(1.03);
     }
     100% {
       transform: scale(1);
+    }
+  }
+
+  @keyframes celebrate {
+    0% {
+      transform: scale(0.6) rotate(-8deg);
+      opacity: 0;
+    }
+    60% {
+      transform: scale(1.08) rotate(2deg);
+      opacity: 1;
+    }
+    100% {
+      transform: scale(1) rotate(0);
     }
   }
 }

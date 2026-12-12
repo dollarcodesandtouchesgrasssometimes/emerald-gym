@@ -42,7 +42,7 @@ export function Tabs<Value extends string>({ items, value, onChange, label, id, 
   }
 
   return (
-    <div ref={listRef} role="tablist" aria-label={label} onKeyDown={onKeyDown} className={cn('-mx-1 flex gap-1 overflow-x-auto px-1 pb-1', className)}>
+    <div ref={listRef} role="tablist" aria-label={label} onKeyDown={onKeyDown} className={cn('no-scrollbar -mx-1 flex snap-x gap-1 overflow-x-auto overscroll-x-contain px-1 pb-1', className)}>
       {items.map((item) => {
         const isSelected = item.value === value
         return (
@@ -56,8 +56,8 @@ export function Tabs<Value extends string>({ items, value, onChange, label, id, 
             tabIndex={isSelected ? 0 : -1}
             onClick={() => onChange(item.value)}
             className={cn(
-              'inline-flex h-9 shrink-0 items-center gap-2 rounded-md px-3 text-sm font-medium whitespace-nowrap transition-colors',
-              isSelected ? 'bg-foreground text-background' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+              'inline-flex h-9 shrink-0 items-center gap-2 rounded-full px-3.5 text-sm pointer-coarse:h-11 font-medium whitespace-nowrap transition-colors duration-200',
+              isSelected ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
             )}
           >
             {item.label}

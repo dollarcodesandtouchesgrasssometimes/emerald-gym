@@ -39,19 +39,19 @@ const allModules: AppModule[] = [
   // --- Owner portal ---------------------------------------------------------
   { id: 'owner-dashboard', portal: 'owner', path: '', label: 'Dashboard', icon: LayoutDashboard, group: 'Overview',
     description: 'Business health at a glance.', planned: [] },
-  { id: 'owner-analytics', portal: 'owner', path: 'analytics', label: 'Analytics', icon: ChartColumn, group: 'Overview', flag: 'analytics',
+  { id: 'owner-analytics', portal: 'owner', path: 'analytics', label: 'Revenue & Retention', icon: ChartColumn, group: 'Overview', flag: 'analytics',
     description: 'Revenue, retention and attendance trends.',
     planned: ['Monthly revenue and renewal rate', 'Churn and retention cohorts', 'Peak hours heatmap', 'Export to CSV'] },
   { id: 'owner-members', portal: 'owner', path: 'members', label: 'Members', icon: Users, group: 'Members',
     description: 'Your member directory and profiles.',
     planned: ['Searchable, filterable member table', 'Member profile with membership, payments and attendance', 'Add and edit members', 'Bulk import'] },
-  { id: 'owner-plans', portal: 'owner', path: 'plans', label: 'Membership Plans', icon: Ticket, group: 'Members',
+  { id: 'owner-plans', portal: 'owner', path: 'plans', label: 'Plans & Renewals', icon: Ticket, group: 'Members',
     description: 'Plans, durations, prices and inclusions.',
     planned: ['Create, edit and retire plans', 'Discounts and offers', 'Plan popularity'] },
   { id: 'owner-attendance', portal: 'owner', path: 'attendance', label: 'Attendance', icon: CalendarCheck, group: 'Members',
     description: 'Check-ins and gym occupancy.',
     planned: ['Live "in the gym now" list', 'Manual check-in at the front desk', 'Daily and hourly occupancy', 'QR check-in (later phase)'] },
-  { id: 'owner-payments', portal: 'owner', path: 'payments', label: 'Payments', icon: CreditCard, group: 'Finance',
+  { id: 'owner-payments', portal: 'owner', path: 'payments', label: 'Payments & Proofs', icon: CreditCard, group: 'Finance',
     description: 'Collections, dues and receipts.',
     planned: ['Record cash, UPI, card and bank payments', 'Pending and overdue dues', 'Printable receipts', 'Online payments (later phase)'] },
   { id: 'owner-expenses', portal: 'owner', path: 'expenses', label: 'Expenses', icon: Receipt, group: 'Finance', flag: 'expenses',
@@ -60,16 +60,16 @@ const allModules: AppModule[] = [
   { id: 'owner-trainers', portal: 'owner', path: 'trainers', label: 'Trainers', icon: UserCog, group: 'Team & programs', flag: 'trainers',
     description: 'Trainer profiles and assigned members.',
     planned: ['Trainer directory and specialties', 'Assign members to trainers', 'Salary records'] },
-  { id: 'owner-fitness-plans', portal: 'owner', path: 'fitness-plans', label: 'Fitness Plans', icon: ClipboardList, group: 'Team & programs', flag: 'fitnessPlans',
+  { id: 'owner-fitness-plans', portal: 'owner', path: 'fitness-plans', label: 'Programs', icon: ClipboardList, group: 'Engage', flag: 'fitnessPlans',
     description: 'Workout and diet templates for members.',
     planned: ['Workout plan templates', 'Diet plan templates', 'Assign plans to members'] },
-  { id: 'owner-announcements', portal: 'owner', path: 'announcements', label: 'Announcements', icon: Megaphone, group: 'Engagement', flag: 'announcements',
+  { id: 'owner-announcements', portal: 'owner', path: 'announcements', label: 'Announcements', icon: Megaphone, group: 'Engage', flag: 'announcements',
     description: 'Notices for all members or a segment.',
     planned: ['Compose and pin announcements', 'Target active, expiring or all members', 'Schedule publishing'] },
   { id: 'owner-automations', portal: 'owner', path: 'automations', label: 'Automations', icon: Workflow, group: 'Engagement', flag: 'automations',
     description: 'Rules that send reminders and messages for you.',
     planned: ['Renewal reminders before expiry', 'Birthday wishes', 'Inactivity nudges', 'WhatsApp and push delivery (later phase)'] },
-  { id: 'owner-settings', portal: 'owner', path: 'settings', label: 'Settings', icon: Settings, group: 'System',
+  { id: 'owner-settings', portal: 'owner', path: 'settings', label: 'Settings', icon: Settings, group: 'Business',
     description: 'Business profile, branding, locale and modules.',
     planned: ['Business profile and contact details', 'Currency, locale and timezone', 'Accepted payment methods', 'Enable or disable modules'] },
 
@@ -88,25 +88,25 @@ const allModules: AppModule[] = [
   { id: 'member-attendance', portal: 'member', path: 'attendance', label: 'Attendance', icon: CalendarCheck, group: 'Membership',
     description: 'Your check-ins and streaks.',
     planned: ['Monthly calendar of visits', 'Current and best streak', 'Average session length'] },
-  { id: 'member-workouts', portal: 'member', path: 'workouts', label: 'Workout Planner', icon: Dumbbell, group: 'Training', flag: 'workouts',
+  { id: 'member-workouts', portal: 'member', path: 'workouts', label: 'Workout', icon: Dumbbell, group: 'Training', flag: 'workouts',
     description: 'Routines, weekly schedule, workout logging and records.',
     planned: [] },
   { id: 'member-exercises', portal: 'member', path: 'exercises', label: 'Exercise Library', icon: LibraryBig, group: 'Training', flag: 'workouts',
     description: 'How to perform each exercise.',
     planned: ['Licensed demo videos (later phase)'] },
-  { id: 'member-progress', portal: 'member', path: 'progress', label: 'Body Progress', icon: Ruler, group: 'Training', flag: 'bodyProgress',
+  { id: 'member-progress', portal: 'member', path: 'progress', label: 'Progress', icon: Ruler, group: 'Training', flag: 'bodyProgress',
     description: 'Weight, measurements, goals and private photos.',
     planned: [] },
-  { id: 'member-nutrition', portal: 'member', path: 'nutrition', label: 'Nutrition Tracker', icon: Apple, group: 'Nutrition', flag: 'nutrition',
+  { id: 'member-nutrition', portal: 'member', path: 'nutrition', label: 'Nutrition', icon: Apple, group: 'Nutrition', flag: 'nutrition',
     description: 'Food diary with calories, macros and water.',
     planned: [] },
-  { id: 'member-calories', portal: 'member', path: 'calories', label: 'Calories & Targets', icon: Flame, group: 'Nutrition', flag: 'nutrition',
+  { id: 'member-calories', portal: 'member', path: 'calories', label: 'Calories & Targets', icon: Flame, group: 'Nutrition', flag: 'calorieTargets',
     description: 'Weekly summary, your targets and an energy estimate.',
     planned: ['Calories burned from workouts (later phase)'] },
-  { id: 'member-meal-plan', portal: 'member', path: 'meal-plan', label: 'Nutrition Planner', icon: UtensilsCrossed, group: 'Nutrition', flag: 'nutrition',
+  { id: 'member-meal-plan', portal: 'member', path: 'meal-plan', label: 'Meal Planner', icon: UtensilsCrossed, group: 'Nutrition', flag: 'nutrition',
     description: 'Plan meals for the week to hit your targets.',
     planned: ['Shopping list (later phase)'] },
-  { id: 'member-water', portal: 'member', path: 'water', label: 'Water Tracker', icon: Droplet, group: 'Nutrition', flag: 'waterTracker',
+  { id: 'member-water', portal: 'member', path: 'water', label: 'Hydration', icon: Droplet, group: 'Nutrition', flag: 'waterTracker',
     description: 'Daily water intake.',
     planned: ['Reminders (later phase)'] },
   { id: 'member-assistant', portal: 'member', path: 'assistant', label: 'Fitness Assistant', icon: Bot, group: 'Assistant', flag: 'aiAssistant',
@@ -145,11 +145,13 @@ export function groupModules(modules: AppModule[]): { group: string; modules: Ap
   return [...groups].map(([group, items]) => ({ group, modules: items }))
 }
 
-/** Member bottom tabs on phones. Everything else lives under "More". */
-/** Bottom tabs on phones, in order. Membership, payments and attendance live under Home and Profile. */
-export const MEMBER_TAB_IDS = ['member-home', 'member-nutrition', 'member-workouts', 'member-progress', 'member-profile'] as const
+/** Member bottom tabs on phones, in order. Other member pages map to the closest tab. */
+export const MEMBER_TAB_IDS = ['member-home', 'member-workouts', 'member-nutrition', 'member-membership', 'member-profile'] as const
 
 export const portalLabels: Record<Portal, string> = {
   owner: 'Owner portal',
   member: 'Member portal',
 }
+
+/** Owner bottom tabs on phones (the fifth tab, More, opens the full navigation). */
+export const OWNER_TAB_IDS = ['owner-dashboard', 'owner-members', 'owner-attendance', 'owner-payments'] as const

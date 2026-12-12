@@ -15,7 +15,7 @@ export function MacroSummary({ totals, targets, verb = 'eaten' }: MacroSummaryPr
   return (
     <div className="flex flex-wrap items-center gap-5">
       <ProgressRing value={totals.calories} max={targets.calories} label={`Calories ${verb}`} colorClass={remaining < 0 ? 'text-warning' : 'text-chart-3'} size={128}>
-        <span className="block text-3xl leading-none font-black tabular-nums">{formatNumber(Math.abs(Math.round(remaining)))}</span>
+        <span className="block text-3xl leading-none font-display font-bold tabular-nums">{formatNumber(Math.abs(Math.round(remaining)))}</span>
         <span className="text-xs text-muted-foreground">{remaining < 0 ? 'kcal over' : 'kcal left'}</span>
       </ProgressRing>
       <div className="min-w-0 flex-1 basis-48 space-y-2.5">

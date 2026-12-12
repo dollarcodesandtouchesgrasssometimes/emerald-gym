@@ -35,7 +35,7 @@ export function WaterPage() {
               <Card className="flex flex-col items-center gap-5 p-6">
                 <ProgressRing value={data.water.total} max={data.targets.waterMillilitres} label="Water today" colorClass="text-chart-2" size={168}>
                   <Droplet className="mx-auto size-6 text-chart-2" aria-hidden="true" />
-                  <span className="block text-3xl font-black tabular-nums">{formatLitres(data.water.total)}</span>
+                  <span className="block text-3xl font-display font-bold tabular-nums">{formatLitres(data.water.total)}</span>
                   <span className="text-xs text-muted-foreground">of {formatLitres(data.targets.waterMillilitres)}</span>
                 </ProgressRing>
                 <div className="grid w-full grid-cols-3 gap-2">

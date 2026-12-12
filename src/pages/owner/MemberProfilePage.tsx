@@ -1,3 +1,5 @@
+import { useSettings } from '@/store/settings'
+import { isFeatureEnabled } from '@/config/features'
 import { Archive, ArchiveRestore, ArrowLeft, CreditCard, LogIn, Pencil, Receipt, Ticket } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
@@ -182,6 +184,7 @@ function ProfileContent({ profile }: { profile: MemberProfile }) {
 
 function Overview({ profile }: { profile: MemberProfile }) {
   const { member } = profile
+  const showTrainers = isFeatureEnabled(useSettings().features, 'trainers')
   return (
     <div className="grid gap-6 lg:grid-cols-3">
       <Card className="lg:col-span-2">
@@ -194,7 +197,7 @@ function Overview({ profile }: { profile: MemberProfile }) {
               { label: 'Gender', value: genderLabels[member.gender] },
               { label: 'Date of birth', value: member.dateOfBirth ? formatDate(member.dateOfBirth) : '' },
               { label: 'Goal', value: goalLabels[member.goal] },
-              { label: 'Trainer', value: member.trainerName ?? 'None' },
+              ...(showTrainers ? [{ label: 'Trainer', value: member.trainerName ?? 'None' }] : []),
               { label: 'Emergency contact', value: member.emergencyContact.name ? `${member.emergencyContact.name} · ${member.emergencyContact.phone}` : '' },
               { label: 'Notes', value: member.notes },
             ]}

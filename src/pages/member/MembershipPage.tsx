@@ -68,7 +68,7 @@ function TermCard({ title, term }: { title: string; term: TermView }) {
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{title}</p>
-            <p className="text-2xl font-black tracking-tight">{term.plan?.name ?? 'Membership'}</p>
+            <p className="text-2xl font-display font-bold tracking-tight">{term.plan?.name ?? 'Membership'}</p>
           </div>
           <MembershipStatusBadge status={term.status} />
         </div>
@@ -123,7 +123,7 @@ function UpcomingCard({ term, memberId, canChange }: { term: TermView; memberId:
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Next membership</p>
-          <p className="text-2xl font-black tracking-tight">{term.plan?.name ?? 'Membership'}</p>
+          <p className="text-2xl font-display font-bold tracking-tight">{term.plan?.name ?? 'Membership'}</p>
           <p className="text-sm text-muted-foreground">
             Starts {formatDate(term.membership.startDate)} · ends {formatDate(term.membership.endDate)}
           </p>
@@ -231,7 +231,7 @@ function PlanOption({ plan, monthly, checked, onSelect, isCurrent }: { plan: Mem
           {checked && <Check className="size-3.5" />}
         </span>
       </span>
-      <span className="mt-2 text-2xl font-black tracking-tight tabular-nums">{formatMoney(price)}</span>
+      <span className="mt-2 text-2xl font-display font-bold tracking-tight tabular-nums">{formatMoney(price)}</span>
       <span className="text-xs text-muted-foreground">
         {plan.durationMonths} {plan.durationMonths === 1 ? 'month' : 'months'}
         {plan.durationMonths > 1 && ` · ${formatMoney(perMonth)}/month`}

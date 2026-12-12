@@ -24,7 +24,7 @@ export function MemberPageHeader({ title, back, description, actions }: MemberPa
       )}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0 flex-1 basis-56">
-          <h1 className="text-3xl font-black tracking-tight sm:text-4xl">{title}</h1>
+          <h1 className="font-display text-[clamp(1.6rem,8vw,1.9rem)] leading-tight font-semibold tracking-tight sm:text-4xl">{title}</h1>
           {description && <p className="mt-1 text-muted-foreground">{description}</p>}
         </div>
         {actions && <div className="flex flex-wrap gap-2">{actions}</div>}

@@ -2,6 +2,7 @@ import { ImageUp, RotateCcw, Trash2 } from 'lucide-react'
 import { useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
 import { BrandMark } from '@/components/BrandMark'
+import { brandPresets, PRESET_BACKGROUNDS, type BrandPreset } from '@/config/brand-presets'
 import { InstallAppCard } from '@/features/pwa'
 import {
   Button,
@@ -32,7 +33,7 @@ import {
   type BusinessSettings,
   type OpeningHours,
 } from '@/config/business'
-import { featureFlagLabels, type FeatureFlag } from '@/config/features'
+import { featureFlagLabels, switchableFlags, type FeatureFlag } from '@/config/features'
 import { createErrors, isBlank, isEmail, isPhone } from '@/domain/validation'
 import { QrCode } from '@/features/member-app'
 import { ThemeToggle } from '@/features/theme'
@@ -224,12 +225,7 @@ function BusinessSection() {
   )
 }
 
-const accents: { value: AccentPreset; label: string; swatch: string }[] = [
-  { value: 'emerald', label: 'Emerald', swatch: 'var(--swatch-emerald)' },
-  { value: 'ocean', label: 'Ocean', swatch: 'var(--swatch-ocean)' },
-  { value: 'violet', label: 'Violet', swatch: 'var(--swatch-violet)' },
-  { value: 'amber', label: 'Amber', swatch: 'var(--swatch-amber)' },
-]
+const accents = (Object.entries(brandPresets) as [AccentPreset, BrandPreset][]).map(([value, preset]) => ({ value, ...preset }))
 
 function BrandingSection() {
   const { branding, profile } = useSettings()
@@ -274,16 +270,24 @@ function BrandingSection() {
         </CardContent>
       </Card>
       <Card>
-        <CardHeader title="Accent colour" description="Applies to buttons, links and highlights in both portals." />
+        <CardHeader title="Brand preset" description="Controlled colour sets that keep accessible contrast in light and dark mode, in both portals." />
         <CardContent>
           <fieldset>
-            <legend className="sr-only">Accent colour</legend>
-            <div className="flex flex-wrap gap-3">
+            <legend className="sr-only">Brand preset</legend>
+            <div className="grid gap-3 sm:grid-cols-3">
               {accents.map((accent) => (
-                <label key={accent.value} className={cn('flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring', branding.accent === accent.value && 'border-primary bg-accent')}>
-                  <input type="radio" name="accent" value={accent.value} className="sr-only" checked={branding.accent === accent.value} onChange={() => { void persist((current) => ({ ...current, branding: { ...current.branding, accent: accent.value } }), `Accent set to ${accent.label}.`) }} />
-                  <span className="size-5 rounded-full border" style={{ background: accent.swatch }} aria-hidden="true" />
-                  {accent.label}
+                <label key={accent.value} className={cn('flex cursor-pointer flex-col gap-3 rounded-2xl border p-4 text-sm transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring hover:border-muted-foreground/40', branding.accent === accent.value && 'border-primary bg-accent')}>
+                  <input type="radio" name="accent" value={accent.value} className="sr-only" checked={branding.accent === accent.value} onChange={() => { void persist((current) => ({ ...current, branding: { ...current.branding, accent: accent.value } }), `Brand preset set to ${accent.label}.`) }} />
+                  <span className="flex h-12 overflow-hidden rounded-xl border" aria-hidden="true">
+                    <span className="flex-1" style={{ background: PRESET_BACKGROUNDS.dark }} />
+                    <span className="flex-1" style={{ background: accent.dark.primary }} />
+                    <span className="flex-1" style={{ background: accent.dark.highlight }} />
+                    <span className="flex-1" style={{ background: accent.light.primary }} />
+                  </span>
+                  <span>
+                    <span className="block font-semibold">{accent.label}</span>
+                    <span className="text-muted-foreground">{accent.description}</span>
+                  </span>
                 </label>
               ))}
             </div>
@@ -473,7 +477,7 @@ function WhatsAppTemplates() {
 
 function ModulesSection() {
   const { features } = useSettings()
-  const group = (portal: 'owner' | 'member') => (Object.keys(featureFlagLabels) as FeatureFlag[]).filter((flag) => featureFlagLabels[flag].portal === portal)
+  const group = (portal: 'owner' | 'member') => switchableFlags.filter((flag) => featureFlagLabels[flag].portal === portal)
   const toggle = (flag: FeatureFlag, checked: boolean) => {
     void persist((current) => ({ ...current, features: { ...current.features, [flag]: checked } }), `${featureFlagLabels[flag].label} ${checked ? 'turned on' : 'turned off'}. Navigation updated.`)
   }

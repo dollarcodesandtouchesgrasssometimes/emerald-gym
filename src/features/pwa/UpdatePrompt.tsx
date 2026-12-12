@@ -1,8 +1,11 @@
 import { RefreshCw } from 'lucide-react'
+import { useLocation } from 'react-router'
 import { useRegisterSW } from 'virtual:pwa-register/react'
 import { Button } from '@/components/ui'
 
 const CHECK_EVERY_MS = 60 * 60 * 1000
+/** Screens where a reload would lose work in progress: a live workout, a payment, a receipt being shared. */
+const BUSY_SCREENS = /\/workouts\/session\/|\/workouts\/routines\/|\/payments\/pay\//
 
 /**
  * Registers the service worker and tells the user when a new version is ready.
@@ -19,9 +22,12 @@ export function UpdatePrompt() {
     },
   })
 
-  if (!needRefresh) return null
+  const { pathname } = useLocation()
+
+  // Wait until the user leaves a screen with work in progress; the prompt then appears.
+  if (!needRefresh || BUSY_SCREENS.test(pathname)) return null
   return (
-    <div role="status" className="fixed inset-x-3 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-50 rounded-xl border bg-card p-4 shadow-lg sm:left-auto sm:w-80 md:bottom-4 print:hidden">
+    <div role="status" className="fixed inset-x-3 bottom-[calc(6.75rem+env(safe-area-inset-bottom))] z-50 rounded-xl border bg-card p-4 shadow-lg sm:left-auto sm:w-80 md:bottom-4 print:hidden">
       <p className="flex items-center gap-2 font-medium">
         <RefreshCw className="size-4 text-primary" aria-hidden="true" />
         Update available

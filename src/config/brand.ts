@@ -10,15 +10,15 @@
  */
 export const brand = {
   /** Stable machine id. Used to namespace browser storage keys. */
-  id: 'emerald-gym',
+  id: 'forma',
   /** Full product name shown in the header, page title and home screen. */
-  name: 'Emerald Gym',
+  name: 'FORMA',
   /** Short name for tight spaces (mobile header, future app icon label). */
-  shortName: 'Emerald',
+  shortName: 'FORMA',
   /** One-line description shown under the name. */
-  tagline: 'Membership management',
+  tagline: 'Built for better.',
   /** Used for the HTML meta description. */
-  description: 'Gym membership management by Emerald Media.',
+  description: 'FORMA: premium gym management and member fitness app. Built for better.',
   /** Who builds and maintains the product. */
   publisher: 'Emerald Media',
   /**
@@ -26,15 +26,15 @@ export const brand = {
    * Keep these in step with `--background` in `src/styles/theme.css`.
    */
   themeColor: {
-    light: '#ffffff',
-    dark: '#0b1210',
+    light: '#f5f7f4',
+    dark: '#090d0c',
   },
   /**
    * Background behind the app icon on home screens (maskable and Apple icons).
    * Keep in step with the fill in `public/favicon.svg`, the icon source; run
    * `npm run pwa:icons` after changing either.
    */
-  iconBackground: '#059669',
+  iconBackground: '#090d0c',
 } as const
 
 /** localStorage key that stores the user's theme preference. */

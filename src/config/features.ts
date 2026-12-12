@@ -18,6 +18,7 @@ export const defaultFeatureFlags = {
   waterTracker: true,
   bodyProgress: true,
   aiAssistant: true,
+  calorieTargets: true,
 }
 
 export type FeatureFlag = keyof typeof defaultFeatureFlags
@@ -36,8 +37,20 @@ export const featureFlagLabels: Record<FeatureFlag, { label: string; portal: 'ow
   waterTracker: { label: 'Water tracker', portal: 'member' },
   bodyProgress: { label: 'Body progress', portal: 'member' },
   aiAssistant: { label: 'AI fitness assistant', portal: 'member' },
+  calorieTargets: { label: 'Standalone calorie and macro tracker', portal: 'member' },
 }
 
+/**
+ * Modules kept in the code base for other Emerald App Engine products but not part of the
+ * FORMA product: always off, hidden from Settings → Modules, and their URLs show the
+ * "turned off" page. Their data and backend tables are untouched. Remove a flag from this
+ * list to bring the module back for a client who buys it.
+ */
+export const RETIRED_FLAGS: readonly FeatureFlag[] = ['expenses', 'trainers', 'automations', 'aiAssistant', 'calorieTargets']
+
+/** Flags a client can actually switch in Settings → Modules. */
+export const switchableFlags = (Object.keys(featureFlagLabels) as FeatureFlag[]).filter((flag) => !RETIRED_FLAGS.includes(flag))
+
 export function isFeatureEnabled(flags: FeatureFlags, flag: FeatureFlag | undefined): boolean {
-  return flag === undefined || flags[flag]
+  return flag === undefined || (flags[flag] && !RETIRED_FLAGS.includes(flag))
 }

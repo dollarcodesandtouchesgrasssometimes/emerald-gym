@@ -1,7 +1,7 @@
 import { PowerOff } from 'lucide-react'
 import { Outlet } from 'react-router'
 import { ButtonLink, Card, EmptyState, PageHeader } from '@/components/ui'
-import { isFeatureEnabled } from '@/config/features'
+import { isFeatureEnabled, RETIRED_FLAGS } from '@/config/features'
 import { useSettings } from '@/store/settings'
 import type { AppModule } from '@/types/navigation'
 
@@ -12,6 +12,16 @@ import type { AppModule } from '@/types/navigation'
 export function ModuleGate({ module }: { module: AppModule }) {
   const { features } = useSettings()
   if (isFeatureEnabled(features, module.flag)) return <Outlet />
+  if (module.flag && RETIRED_FLAGS.includes(module.flag)) {
+    return (
+      <>
+        <PageHeader title={module.label} />
+        <Card>
+          <EmptyState icon={PowerOff} title={`${module.label} is not available`} description="This feature is not part of this app." />
+        </Card>
+      </>
+    )
+  }
   return (
     <>
       <PageHeader title={module.label} />

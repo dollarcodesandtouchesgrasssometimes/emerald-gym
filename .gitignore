@@ -30,3 +30,7 @@ dist-ssr
 
 # Supabase CLI local state (project ref, pooler URL)
 supabase/.temp/
+
+# Design inputs that are not shipped (third-party reference shots, font sources)
+design-references/
+design-assets/

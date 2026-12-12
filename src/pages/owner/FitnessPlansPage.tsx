@@ -1,3 +1,5 @@
+import { useSettings } from '@/store/settings'
+import { isFeatureEnabled } from '@/config/features'
 import { Apple, Dumbbell, Pencil, Plus, Trash2, UserPlus, X } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
@@ -157,7 +159,7 @@ function TemplateCard({ kind, template, onEdit, onAssign, onDelete }: { kind: Ki
               {template.assignments.map((row: AssignmentRow) => (
                 <li key={row.id} className="inline-flex items-center gap-1 rounded-full bg-muted py-0.5 pr-1 pl-3">
                   <Link to={`/owner/members/${row.memberId}`} className="hover:underline">{row.memberName}</Link>
-                  <button type="button" className="rounded-full p-1 text-muted-foreground hover:text-foreground disabled:opacity-50" aria-label={`Remove ${row.memberName}`} disabled={unassign.isBusy} onClick={() => unassign.run(row.id)}>
+                  <button type="button" className="-m-1 rounded-full p-1 text-muted-foreground hover:text-foreground disabled:opacity-50 pointer-coarse:-m-2.5 pointer-coarse:p-3" aria-label={`Remove ${row.memberName}`} disabled={unassign.isBusy} onClick={() => unassign.run(row.id)}>
                     <X className="size-3" aria-hidden="true" />
                   </button>
                 </li>
@@ -231,11 +233,12 @@ function AssignForm({ kind, id, onDone }: { kind: Kind; id: string; name: string
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [trainerId, setTrainerId] = useState('')
   const trainers = useAsync(listTrainers)
+  const showTrainers = isFeatureEnabled(useSettings().features, 'trainers')
   const assign = useAction(assignTemplate, { success: ({ assigned, replaced }) => `Assigned to ${assigned} ${assigned === 1 ? 'member' : 'members'}${replaced ? ` (replaced ${replaced} previous)` : ''}.` })
   return (
     <div className="space-y-4">
-      <MemberChecklist label="Members to assign" selected={selected} onChange={setSelected} describe={(member) => member.trainerName ? `Trainer: ${member.trainerName}` : 'No trainer'} />
-      <Select label="Responsible trainer" value={trainerId} onChange={(event) => setTrainerId(event.target.value)} placeholder="None" options={trainers.status === 'success' ? trainers.data.map((trainer) => ({ value: trainer.id, label: trainer.fullName })) : []} />
+      <MemberChecklist label="Members to assign" selected={selected} onChange={setSelected} describe={showTrainers ? (member) => (member.trainerName ? `Trainer: ${member.trainerName}` : 'No trainer') : (member) => member.plan?.name ?? 'No plan'} />
+      {showTrainers && <Select label="Responsible trainer" value={trainerId} onChange={(event) => setTrainerId(event.target.value)} placeholder="None" options={trainers.status === 'success' ? trainers.data.map((trainer) => ({ value: trainer.id, label: trainer.fullName })) : []} />}
       <div className="flex justify-end gap-2">
         <Button variant="secondary" onClick={onDone}>Cancel</Button>
         <Button disabled={!selected.size || assign.isBusy} onClick={async () => { if ((await assign.run(kind, id, [...selected], trainerId || null)).ok) onDone() }}>

@@ -140,8 +140,8 @@ function installableApp() {
       start_url: '/',
       scope: '/',
       display: 'standalone',
-      theme_color: brand.themeColor.light,
-      background_color: brand.themeColor.light,
+      theme_color: brand.themeColor.dark,
+      background_color: brand.themeColor.dark,
       icons: [
         { src: 'pwa-64x64.png', sizes: '64x64', type: 'image/png' },
         { src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' },
@@ -150,7 +150,7 @@ function installableApp() {
       ],
     },
     workbox: {
-      globPatterns: ['**/*.{js,css,html,svg,png,ico}'],
+      globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
       // Deep links (/owner/members, /reset-password) open the cached shell offline.
       navigateFallback: 'index.html',
       cleanupOutdatedCaches: true,

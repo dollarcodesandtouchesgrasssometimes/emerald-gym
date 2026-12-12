@@ -10,7 +10,7 @@ export function StatTile({ icon: Icon, label, value, hint, className }: { icon?:
         {Icon && <Icon className="size-3.5" aria-hidden="true" />}
         {label}
       </p>
-      <p className="mt-1 text-2xl font-black tracking-tight tabular-nums">{value}</p>
+      <p className="mt-1 text-2xl font-display font-bold tracking-tight tabular-nums">{value}</p>
       {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
     </div>
   )

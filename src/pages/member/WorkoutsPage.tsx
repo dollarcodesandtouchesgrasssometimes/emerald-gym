@@ -1,17 +1,17 @@
 import { CalendarDays, Copy, Dumbbell, History, LibraryBig, Pencil, Play, Plus, Trash2, Trophy, UserRoundCheck } from 'lucide-react'
 import { useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { AsyncView, Button, ButtonLink, Card, CardContent, CardHeader, ConfirmDialog, EmptyState, Skeleton, StatusBadge, Tabs } from '@/components/ui'
 import { difficultyLabels, muscleLabels } from '@/domain/workouts'
 import { useCurrentMemberId } from '@/features/demo-portal'
-import { MemberPageHeader, StatTile } from '@/features/member-app'
-import { minutesLabel, RestTimerBar, useRestTimer, weekdayShort } from '@/features/workouts'
+import { MemberPageHeader, PhotoBanner, StatTile } from '@/features/member-app'
+import { minutesLabel, useStartWorkout, weekdayShort, workoutCover } from '@/features/workouts'
 import { useAction } from '@/hooks/useAction'
 import { useAsync } from '@/hooks/useAsync'
 import { cn } from '@/lib/cn'
 import { formatDate, formatDatePart, formatNumber } from '@/lib/format'
 import { formatWeight } from '@/lib/units'
-import { addProgramToRoutines, deleteRoutine, deleteSession, duplicateRoutine, getPersonalRecords, getWorkoutOverview, listSessionHistory, startSession, type RoutineView, type WorkoutOverview } from '@/services/workouts'
+import { addProgramToRoutines, deleteRoutine, deleteSession, duplicateRoutine, getPersonalRecords, getWorkoutOverview, listSessionHistory, type RoutineView, type WorkoutOverview } from '@/services/workouts'
 import { useMemberPreferences } from '@/store/member-preferences'
 
 type View = 'week' | 'routines' | 'history' | 'records'
@@ -35,6 +35,9 @@ export function WorkoutsPage() {
         }
       />
       <div className="space-y-5">
+        <PhotoBanner image="/images/athlete.webp" eyebrow="Training" title="Show up. Log it." position="50% 30%">
+          Your week, routines, history and personal records.
+        </PhotoBanner>
         <Tabs
           id="workouts"
           label="Workout sections"
@@ -61,23 +64,12 @@ export function WorkoutsPage() {
           {view === 'history' && <HistoryView memberId={memberId} />}
           {view === 'records' && <RecordsView memberId={memberId} />}
         </div>
-        <RestTimerBar timer={useRestTimer()} />
       </div>
     </>
   )
 }
 
-function useStart(memberId: string) {
-  const navigate = useNavigate()
-  const start = useAction(startSession)
-  return {
-    isBusy: start.isBusy,
-    async run(source: { routineId: string } | { empty: true }) {
-      const result = await start.run(memberId, source)
-      if (result.ok) navigate(`/member/workouts/session/${result.value.id}`)
-    },
-  }
-}
+const useStart = useStartWorkout
 
 function WeekView({ data, memberId }: { data: WorkoutOverview; memberId: string }) {
   const start = useStart(memberId)
@@ -113,8 +105,9 @@ function WeekView({ data, memberId }: { data: WorkoutOverview; memberId: string 
             </Link>
           ))}
           {data.today.routines.map((routine) => (
-            <div key={routine.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3">
-              <div className="min-w-0">
+            <div key={routine.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-2.5">
+              <img src={workoutCover(routine.name)} alt="" className="size-14 shrink-0 rounded-xl object-cover" loading="lazy" decoding="async" />
+              <div className="min-w-0 flex-1">
                 <p className="font-semibold">{routine.name}</p>
                 <p className="text-sm text-muted-foreground">
                   {routine.exercises.length} exercises{routine.trainerName ? ` · from ${routine.trainerName}` : ''}
@@ -261,9 +254,10 @@ function RoutinesView({ data, memberId }: { data: WorkoutOverview; memberId: str
         <ul className="grid gap-3 @2xl:grid-cols-2">
           {data.programs.map((program) => (
             <li key={program.id}>
-              <Card className={cn('flex h-full flex-col gap-2 p-4', program.isAssigned && 'border-primary')}>
+              <Card className={cn('flex h-full flex-col gap-2 overflow-hidden p-4 pt-0', program.isAssigned && 'border-primary')}>
+                <img src={workoutCover(program.name)} alt="" className="-mx-4 mb-2 h-32 w-[calc(100%+2rem)] max-w-none object-cover" loading="lazy" decoding="async" />
                 <div className="flex items-start justify-between gap-2">
-                  <p className="font-bold">{program.name}</p>
+                  <p className="font-display font-semibold">{program.name}</p>
                   {program.isAssigned && <StatusBadge tone="info">Assigned to you</StatusBadge>}
                 </div>
                 <p className="text-sm text-muted-foreground">{program.description}</p>

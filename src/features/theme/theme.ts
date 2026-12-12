@@ -18,7 +18,8 @@ function isThemePreference(value: unknown): value is ThemePreference {
 /** Reads the saved preference, ignoring anything missing or invalid. */
 export function readStoredPreference(): ThemePreference {
   const stored = readStorage(THEME_STORAGE_KEY)
-  return isThemePreference(stored) ? stored : 'system'
+  // Dark is the product default; light and system remain one tap away.
+  return isThemePreference(stored) ? stored : 'dark'
 }
 
 export function storePreference(preference: ThemePreference): void {

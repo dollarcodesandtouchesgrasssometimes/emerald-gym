@@ -2,13 +2,14 @@ import { Copy, RefreshCw } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button, Notice, Skeleton, toast } from '@/components/ui'
 import { issueCheckInCode, type CheckInCode } from '@/services/attendance'
+import { cn } from '@/lib/cn'
 import { QrCode } from './QrCode'
 
 /**
  * The member's one-time check-in code (real backend). It is valid for 60 seconds and can be
  * used once, so a screenshot is useless: the app fetches a new code shortly before expiry.
  */
-export function LiveCheckInCode({ memberCode }: { memberCode: string }) {
+export function LiveCheckInCode({ memberCode, large = false }: { memberCode: string; large?: boolean }) {
   const [code, setCode] = useState<CheckInCode | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [secondsLeft, setSecondsLeft] = useState(0)
@@ -51,10 +52,10 @@ export function LiveCheckInCode({ memberCode }: { memberCode: string }) {
       </Notice>
     )
   }
-  if (!code) return <Skeleton className="mx-auto aspect-square w-full max-w-56 rounded-2xl" />
+  if (!code) return <Skeleton className={cn('mx-auto aspect-square w-full rounded-2xl', large ? 'max-w-80' : 'max-w-56')} />
   return (
     <div>
-      <div className="mx-auto w-full max-w-56 rounded-2xl border bg-white p-2 shadow-sm">
+      <div className={cn('mx-auto w-full rounded-2xl border bg-white p-2 shadow-sm', large ? 'max-w-80' : 'max-w-56')}>
         <QrCode value={code.token} label="Your one-time check-in code" className="w-full" />
       </div>
       <p className="mt-3 text-sm text-muted-foreground" aria-live="polite">

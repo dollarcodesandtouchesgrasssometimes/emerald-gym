@@ -50,7 +50,7 @@ export function DataTable<Row>({ columns, rows, getRowKey, caption, empty, mobil
       <table className="w-full text-sm">
         <caption className="sr-only">{caption}</caption>
         <thead>
-          <tr className="border-b text-left text-xs text-muted-foreground">
+          <tr className="border-b text-left text-[0.68rem] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
             {columns.map((column) => (
               <th
                 key={column.key}
@@ -68,7 +68,7 @@ export function DataTable<Row>({ columns, rows, getRowKey, caption, empty, mobil
         </thead>
         <tbody>
           {rows.map((row) => (
-            <tr key={getRowKey(row)} className="border-b last:border-0 hover:bg-muted/50">
+            <tr key={getRowKey(row)} className="border-b border-border/60 transition-colors last:border-0 hover:bg-muted/40">
               {columns.map((column) => (
                 <td
                   key={column.key}

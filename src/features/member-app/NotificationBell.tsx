@@ -14,7 +14,7 @@ export function NotificationBell() {
     <NavLink
       to="/member/notifications"
       aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'}
-      className={({ isActive }) => cn('relative grid size-10 place-items-center rounded-full hover:bg-muted', isActive ? 'text-primary' : 'text-foreground')}
+      className={({ isActive }) => cn('relative grid size-10 place-items-center pointer-coarse:size-11 rounded-full hover:bg-muted', isActive ? 'text-primary' : 'text-foreground')}
     >
       <Bell className="size-5" aria-hidden="true" />
       {unread > 0 && (

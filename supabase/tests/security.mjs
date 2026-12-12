@@ -323,16 +323,11 @@ const someoneUser = await account('notified@example.test', 'member', { member: s
 check('members read only their own notifications', (await as(someoneUser, (c) => c.q('select distinct member_id from member_notifications'))).every((r) => r.member_id === someone)
   && (await count(someoneUser, 'member_notifications')) > 0)
 check('member cannot write notifications', (await fails(someoneUser, `insert into member_notifications (gym_id, member_id, kind, title, body, dedupe_key) values ($1, $2, 'welcome', 'x', 'x', 'x')`, [gymId, someone], /permission denied|row-level/)) === true)
-check('member cannot run automations', (await fails(userA, 'select run_automations_now()', [], /Only the gym owner/)) === true)
+// FORMA 22 retired automations: nobody signed in may run them (the scheduler is removed too).
+check('member cannot run automations', (await fails(userA, 'select run_automations_now()', [], /permission denied/)) === true)
 check('members cannot call the runner directly', (await fails(userA, 'select private.run_automations()', [], /permission denied/)) === true)
-check('owner runs a single rule now', Number((await as(owner, (c) => c.one(`select run_automations_now((select id from automation_rules where gym_id = $1 and kind = 'welcome')) n`, [gymId]))).n) >= 0)
-const offRule = await as(owner, async (c) => {
-  await c.q(`update automation_rules set is_enabled = false where gym_id = $1 and kind = 'welcome'`, [gymId])
-  try { await c.q(`select run_automations_now((select id from automation_rules where gym_id = $1 and kind = 'welcome'))`, [gymId]); return 'no error' } catch (e) { return /Turn the rule on/.test(e.message) || e.message }
-})
-check('owner cannot run a rule that is off', offRule === true, offRule)
-const foreignRule = (await one(`select id from automation_rules where gym_id = $1 and kind = 'membership_expiry'`, [gymId])).id
-check('owner cannot run another gym\'s rule', (await fails(owner2, 'select run_automations_now($1)', [foreignRule], /Turn the rule on/)) === true)
+check('owner cannot run retired automations', (await fails(owner, `select run_automations_now((select id from automation_rules where gym_id = $1 and kind = 'welcome'))`, [gymId], /permission denied/)) === true)
+check('automation rules are kept (not deleted)', (await one('select count(*)::int n from automation_rules where gym_id = $1', [gymId])).n > 0)
 check('member manages own notification preferences', (await as(userA, async (c) => { await c.q('insert into member_preferences (announcements) values (false)'); return (await c.one('select announcements from member_preferences')).announcements })) === false)
 check('member cannot set another member\'s preferences', (await fails(userA, 'insert into member_preferences (member_id, gym_id) values ($1, $2)', [memberB.id, gymId], /row-level security/)) === true)
 

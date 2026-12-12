@@ -1,3 +1,5 @@
+import { useSettings } from '@/store/settings'
+import { isFeatureEnabled } from '@/config/features'
 import { useState, type FormEvent } from 'react'
 import { Button, Drawer, FieldGroup, Input, Select, Textarea } from '@/components/ui'
 import { useAction } from '@/hooks/useAction'
@@ -35,6 +37,8 @@ export function MemberFormDrawer({ open, onClose, member, onSaved }: MemberFormD
 function MemberForm({ member, onCancel, onSaved }: { member?: Member; onCancel: () => void; onSaved: (member: Member) => void }) {
   const [values, setValues] = useState<MemberInput>(member ? memberToInput(member) : emptyMemberInput)
   const trainers = useAsync(listTrainers)
+  // Trainer assignment is part of the retired trainers module (see config/features.ts).
+  const showTrainers = isFeatureEnabled(useSettings().features, 'trainers')
   const save = useAction((input: MemberInput) => (member ? updateMember(member.id, input) : createMember(input)), {
     success: (saved) => (member ? `Saved changes to ${saved.firstName} ${saved.lastName}.` : `${saved.firstName} ${saved.lastName} added as ${saved.memberCode}.`),
   })
@@ -67,13 +71,13 @@ function MemberForm({ member, onCancel, onSaved }: { member?: Member; onCancel: 
       <FieldGroup legend="Training">
         <div className="grid gap-4 sm:grid-cols-2">
           <Select label="Fitness goal" value={values.goal} onChange={(event) => set('goal', event.target.value as MemberInput['goal'])} options={Object.entries(goalLabels).map(([value, label]) => ({ value, label }))} />
-          <Select
+          {showTrainers && <Select
             label="Personal trainer"
             value={values.trainerId ?? ''}
             onChange={(event) => set('trainerId', event.target.value || null)}
             placeholder="No trainer"
             options={trainers.status === 'success' ? trainers.data.map((trainer) => ({ value: trainer.id, label: trainer.fullName })) : []}
-          />
+          />}
         </div>
       </FieldGroup>
 

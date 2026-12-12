@@ -10,7 +10,7 @@ import { defaultFeatureFlags, type FeatureFlags } from './features'
  * Brand identity used at build time (index.html title, storage keys) stays in `brand.ts`.
  */
 
-export type AccentPreset = 'emerald' | 'ocean' | 'violet' | 'amber'
+export type AccentPreset = 'emerald' | 'signature' | 'performance'
 
 export interface OpeningHours {
   /** 0 = Sunday ... 6 = Saturday. */
@@ -77,10 +77,10 @@ const weekday = (dayOfWeek: number, open: string, close: string): OpeningHours =
 
 export const defaultBusinessSettings: BusinessSettings = {
   profile: {
-    displayName: 'Emerald Gym',
-    legalName: 'Emerald Fitness Studio Pvt. Ltd.',
-    tagline: 'Membership management',
-    email: 'hello@emeraldgym.example',
+    displayName: 'FORMA',
+    legalName: 'FORMA Fitness Pvt. Ltd.',
+    tagline: 'Built for better.',
+    email: 'hello@forma.example',
     phone: '+91 98765 43210',
     address: { line1: '42 Residency Road', city: 'Bengaluru', region: 'Karnataka', postalCode: '560025', country: 'IN' },
   },
@@ -97,10 +97,10 @@ export const defaultBusinessSettings: BusinessSettings = {
   regional: { locale: 'en-IN', timeZone: 'Asia/Kolkata', currency: 'INR', weekStartsOn: 1 },
   payments: {
     enabledMethods: { cash: true, upi: true, bank_transfer: true, card: true, wallet: false },
-    upiId: 'emeraldgym@okdemo',
-    payeeName: 'Emerald Fitness Studio',
+    upiId: 'forma@okdemo',
+    payeeName: 'FORMA Fitness',
     bankName: 'Demo Bank',
-    bankAccountName: 'Emerald Fitness Studio Pvt. Ltd.',
+    bankAccountName: 'FORMA Fitness Pvt. Ltd.',
   },
   checkIn: { qrEnabled: true, requireActiveMembership: true },
   notifications: { enabledChannels: { in_app: true, push: false, whatsapp: false } },

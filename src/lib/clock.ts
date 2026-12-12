@@ -22,6 +22,21 @@ export function now(): Date {
 
 const timeZone = () => getSettings().regional.timeZone
 
+// Building an Intl.DateTimeFormat is slow (milliseconds); dashboards call these helpers
+// thousands of times, so keep one formatter per kind and timezone.
+const formatters = new Map<string, Intl.DateTimeFormat>()
+function formatter(kind: 'date' | 'hour' | 'full', options: Intl.DateTimeFormatOptions, locale: string): Intl.DateTimeFormat {
+  const key = `${kind}:${timeZone()}`
+  let cached = formatters.get(key)
+  if (!cached) {
+    cached = new Intl.DateTimeFormat(locale, { timeZone: timeZone(), ...options })
+    formatters.set(key, cached)
+  }
+  return cached
+}
+const dateFormat = () => formatter('date', { year: 'numeric', month: '2-digit', day: '2-digit' }, 'en-CA')
+const hourFormat = () => formatter('hour', { hour: '2-digit', hourCycle: 'h23' }, 'en-GB')
+
 /** Today's calendar date in the business timezone (not the viewer's). */
 export function today(): IsoDate {
   return localDateOf(now())
@@ -30,14 +45,12 @@ export function today(): IsoDate {
 /** Calendar date of a moment, in the business timezone. */
 export function localDateOf(moment: Date | IsoDateTime): IsoDate {
   // 'en-CA' formats dates as YYYY-MM-DD, which is exactly the IsoDate shape.
-  return new Intl.DateTimeFormat('en-CA', { timeZone: timeZone(), year: 'numeric', month: '2-digit', day: '2-digit' }).format(
-    typeof moment === 'string' ? new Date(moment) : moment,
-  )
+  return dateFormat().format(typeof moment === 'string' ? new Date(moment) : moment)
 }
 
 /** Current hour (0-23) in the business timezone, e.g. for "Good morning". */
 export function currentHour(): number {
-  return Number(new Intl.DateTimeFormat('en-GB', { timeZone: timeZone(), hour: '2-digit', hourCycle: 'h23' }).format(now()))
+  return Number(hourFormat().format(now()))
 }
 
 /**
@@ -47,8 +60,7 @@ export function currentHour(): number {
  */
 export function toLocalIso(moment: Date): IsoDateTime {
   const parts = Object.fromEntries(
-    new Intl.DateTimeFormat('en-GB', {
-      timeZone: timeZone(),
+    formatter('full', {
       year: 'numeric',
       month: '2-digit',
       day: '2-digit',
@@ -57,7 +69,7 @@ export function toLocalIso(moment: Date): IsoDateTime {
       second: '2-digit',
       hourCycle: 'h23',
       timeZoneName: 'longOffset',
-    })
+    }, 'en-GB')
       .formatToParts(moment)
       .map((part) => [part.type, part.value]),
   )
@@ -72,5 +84,5 @@ export function nowIso(): IsoDateTime {
 
 /** Local time 'HH:MM' of a timestamp, for grouping by hour. */
 export function localHourOf(moment: IsoDateTime): number {
-  return Number(new Intl.DateTimeFormat('en-GB', { timeZone: timeZone(), hour: '2-digit', hourCycle: 'h23' }).format(new Date(moment)))
+  return Number(hourFormat().format(new Date(moment)))
 }

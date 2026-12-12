@@ -1,12 +1,12 @@
 import { CalendarCheck, Copy, Droplet, MoreHorizontal, Plus, Save, Target, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { AsyncView, Button, ButtonLink, Card, CardContent, CardHeader, ConfirmDialog, Dialog, Input, Notice, ProgressBar, Select, Skeleton, toast } from '@/components/ui'
+import { AsyncView, Button, ButtonLink, Card, CardContent, CardHeader, ConfirmDialog, Dialog, Drawer, Input, Notice, ProgressBar, Select, Skeleton, toast } from '@/components/ui'
 import { isIsoDate } from '@/domain/validation'
 import { MEAL_TYPES, mealLabels } from '@/domain/nutrition'
 import { useCurrentMemberId } from '@/features/demo-portal'
-import { DateStepper, MemberPageHeader } from '@/features/member-app'
-import { dayLabel, FoodPickerDrawer, IllustrativeNote, kcal, MacroLine, MacroSummary, servingsLabel } from '@/features/nutrition'
+import { DateStepper, MemberPageHeader, PhotoBanner } from '@/features/member-app'
+import { dayLabel, FoodPickerDrawer, IllustrativeNote, kcal, MacroLine, MacroSummary, servingsLabel, TargetsCard } from '@/features/nutrition'
 import { useAction } from '@/hooks/useAction'
 import { useAsync } from '@/hooks/useAsync'
 import { today } from '@/lib/clock'
@@ -21,6 +21,7 @@ import {
   deleteWater,
   duplicateDiaryEntry,
   getNutritionDay,
+  getNutritionSettings,
   logPlannedMeals,
   logSavedMeal,
   saveMealFromDiary,
@@ -40,6 +41,7 @@ export function NutritionPage() {
   const date = requested && isIsoDate(requested) && requested <= addDays(onDate, 7) ? requested : onDate
   const setDate = (next: string) => setParams(next === onDate ? {} : { date: next }, { replace: true })
   const day = useAsync(() => getNutritionDay(memberId, date), [memberId, date])
+  const [editingTargets, setEditingTargets] = useState(false)
 
   return (
     <>
@@ -50,13 +52,16 @@ export function NutritionPage() {
             <ButtonLink to="/member/meal-plan" variant="secondary" size="sm">
               <CalendarCheck aria-hidden="true" /> Planner
             </ButtonLink>
-            <ButtonLink to="/member/calories" variant="secondary" size="sm">
-              <Target aria-hidden="true" /> Targets & week
-            </ButtonLink>
+            <Button variant="secondary" size="sm" onClick={() => setEditingTargets(true)}>
+              <Target aria-hidden="true" /> Targets
+            </Button>
           </>
         }
       />
       <div className="space-y-5">
+        <PhotoBanner image="/images/food-bowl.webp" eyebrow="Nutrition" title="Fuel the work" position="50% 60%">
+          Log meals, follow your plan and keep water on track.
+        </PhotoBanner>
         <DateStepper
           label={dayLabel(date)}
           sublabel={date === onDate || date === addDays(onDate, -1) ? formatDate(date, 'long') : undefined}
@@ -74,14 +79,26 @@ export function NutritionPage() {
           }
         />
         <AsyncView state={day} loading={<Skeleton className="h-[32rem] rounded-2xl" />}>
-          {(data) => <DiaryContent data={data} memberId={memberId} />}
+          {(data) => <DiaryContent data={data} memberId={memberId} onEditTargets={() => setEditingTargets(true)} />}
         </AsyncView>
       </div>
+      <Drawer open={editingTargets} onClose={() => setEditingTargets(false)} title="Daily targets">
+        {editingTargets && <TargetsDrawerContent memberId={memberId} />}
+      </Drawer>
     </>
   )
 }
 
-function DiaryContent({ data, memberId }: { data: NutritionDay; memberId: string }) {
+function TargetsDrawerContent({ memberId }: { memberId: string }) {
+  const settings = useAsync(() => getNutritionSettings(memberId), [memberId])
+  return (
+    <AsyncView state={settings} loading={<Skeleton className="h-96 rounded-2xl" />}>
+      {(data) => <TargetsCard key={`${data.targets.calories}-${data.targets.source}-${data.targets.waterMillilitres}`} settings={data} memberId={memberId} />}
+    </AsyncView>
+  )
+}
+
+function DiaryContent({ data, memberId, onEditTargets }: { data: NutritionDay; memberId: string; onEditTargets: () => void }) {
   const [adding, setAdding] = useState<MealType | null>(null)
   const [pickerMeal, setPickerMeal] = useState<MealType>('breakfast')
   const [editing, setEditing] = useState<DiaryEntry | null>(null)
@@ -99,7 +116,7 @@ function DiaryContent({ data, memberId }: { data: NutritionDay; memberId: string
           <MacroSummary totals={data.totals} targets={data.targets} />
           {data.targets.isDefault && (
             <p className="mt-3 text-sm text-muted-foreground">
-              Using a general 2,000 kcal starting point. <Link to="/member/calories#targets" className="font-medium text-primary underline-offset-2 hover:underline">Set your own targets</Link>
+              Using a general 2,000 kcal starting point. <button type="button" onClick={onEditTargets} className="font-medium text-primary underline-offset-2 hover:underline">Set your own targets</button>
             </p>
           )}
         </Card>

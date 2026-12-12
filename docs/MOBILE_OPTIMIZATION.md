@@ -12,8 +12,8 @@ and desktop layouts are unchanged. No dependencies were added.
   - `viewport-fit=cover` lets the app use the whole screen, including under a notch.
   - `interactive-widget` makes Android Chrome shrink the layout when the keyboard opens, so the
     focused field and the form buttons stay visible.
-  - Pinch zoom is **not** disabled. `user-scalable=no` and `maximum-scale` would block people who
-    need to zoom.
+  - In a normal browser tab, pinch zoom stays available for people who need it.
+  - **Installed app only:** zoom is locked; see "Installed app zoom lock" below.
 - **Unintended zoom** (`src/index.css`):
   - `touch-action: manipulation` on links, buttons, fields, labels and tabs removes double-tap
     zoom on controls. Pinch zoom still works everywhere.
@@ -86,6 +86,34 @@ and desktop layouts are unchanged. No dependencies were added.
   - The app never reloads by itself.
   - The "Update available" prompt is now held back on the live workout, the routine editor and
     the payment screen. It appears once the user leaves that screen.
+
+### Installed app zoom lock (added after the first live test on an iPhone)
+
+`src/features/pwa/installed-zoom.ts` runs at start-up. It acts only when the app runs installed:
+`display-mode: standalone`, or iOS's `navigator.standalone`. When it does, it:
+
+- adds `minimum-scale=1, maximum-scale=1, user-scalable=no` to the viewport (Android and Chrome
+  honour this);
+- adds the `installed-app` class to `<html>`, which sets `touch-action: pan-x pan-y` on every
+  element. One-finger scrolling, carousels and taps keep working, but pinch and double-tap zoom
+  are removed where the browser supports this;
+- cancels WebKit's `gesturestart`, `gesturechange` and `gestureend` events, plus any
+  `touchmove` that uses two fingers. These listeners are non-passive, so they can block the
+  pinch. This covers iOS, which has ignored `user-scalable=no` since iOS 10.
+
+No transforms or artificial scaling are used. A regular browser tab gets none of this, so
+accessibility zoom still works there.
+
+**iOS limitations:**
+- Apple does not document a way to turn off zoom. The gesture-event approach is the standard,
+  widely used workaround, but a future iOS update could change how it behaves.
+- iOS accessibility Zoom (Settings, then Accessibility, then Zoom) is a system feature and still
+  works. This is intended.
+- Fields already use 16px text on touch screens, so iOS does not zoom in when one gets focus.
+
+**Testing:** with iOS standalone mode simulated (`navigator.standalone`), the viewport and
+`touch-action: pan-x pan-y` were applied and nothing was clipped. A normal tab was unchanged.
+The pinch gesture itself can only be tested on a real iPhone.
 
 ## Test results (actual)
 

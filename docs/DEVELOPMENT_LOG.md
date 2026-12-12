@@ -4,6 +4,18 @@ Technical decisions and changes, newest first. Each entry says what changed and 
 
 ---
 
+## 2026-12-12 — Profile crash fix and installed-app zoom lock (not deployed)
+
+- **Profile crash.** Root cause: members with no date of birth (common for real members; every
+  demo member has one) reached `formatDate('')`, and `Intl` threw "RangeError: Invalid time value",
+  which triggered the error boundary. Fixes:
+  - `formatDate` returns '' for an empty date (regression test in `lib/format.test.ts`);
+  - the profile page shows "Not provided" for a missing date of birth or gender.
+- **Zoom lock.** The installed PWA now locks zoom (`features/pwa/installed-zoom.ts`, tested). Browser
+  tabs keep accessibility zoom. iOS limits are described in `docs/MOBILE_OPTIMIZATION.md`.
+
+---
+
 ## 2026-12-12 — Mobile and PWA optimization (branch `forma-redesign`, not deployed)
 
 Details and real test results: `docs/MOBILE_OPTIMIZATION.md`. No new dependencies.

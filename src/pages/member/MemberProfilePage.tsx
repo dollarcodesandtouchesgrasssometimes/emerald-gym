@@ -66,8 +66,8 @@ function IdentityCard({ member }: { member: MemberSummary }) {
         </div>
       </div>
       <dl className="mt-5 grid grid-cols-2 gap-3 text-sm">
-        <Detail label="Date of birth">{formatDate(member.dateOfBirth)}</Detail>
-        <Detail label="Gender">{genderLabels[member.gender]}</Detail>
+        <Detail label="Date of birth">{member.dateOfBirth ? formatDate(member.dateOfBirth) : 'Not provided'}</Detail>
+        <Detail label="Gender">{genderLabels[member.gender] ?? 'Not provided'}</Detail>
       </dl>
       <p className="mt-4 text-xs text-muted-foreground">To change your name or date of birth, ask at the front desk.</p>
     </Card>

@@ -100,6 +100,9 @@ export function formatPercent(ratio: number): string {
  * parsed and formatted in UTC; otherwise a viewer west of UTC would see the previous day.
  */
 export function formatDate(date: IsoDate, style: 'short' | 'medium' | 'long' = 'medium'): string {
+  // Optional dates (a member's date of birth) arrive as '' from the database mapping;
+  // Intl throws "Invalid time value" on them, which used to crash whole screens.
+  if (!date) return ''
   const options: Intl.DateTimeFormatOptions =
     style === 'short'
       ? { day: 'numeric', month: 'short' }

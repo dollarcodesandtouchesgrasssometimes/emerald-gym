@@ -75,6 +75,15 @@
     touch-action: manipulation;
   }
 
+  /*
+   * Installed app only (class set by features/pwa/installed-zoom.ts): one-finger panning and
+   * scrolling everywhere, no pinch or double-tap zoom. A normal browser tab keeps zoom.
+   */
+  html.installed-app,
+  html.installed-app * {
+    touch-action: pan-x pan-y;
+  }
+
   button,
   nav a,
   [role='button'],
